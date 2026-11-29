@@ -426,7 +426,9 @@ EOF
 # The 3rdparty libraries (zlib, png, jpeg, ...) are built from the bundled sources.
 bo_setup_android() {
   : ${NDK:=/mnt/data/opt/android-ndk-r27c}
-  : ${ANDROID_PLATFORM:=android-24}
+  # 28, not 24: MediaNDK (videoio) uses AMEDIAFORMAT_KEY_* which libmediandk exports from API 28 only
+  # (the NDK camera needs 24, MediaNDK 21)
+  : ${ANDROID_PLATFORM:=android-28}
   : ${ANDROID_STL:=c++_shared}
   TOOLCHAIN=$NDK/build/cmake/android.toolchain.cmake
   [ -e "$TOOLCHAIN" ] || { bo_log "no $TOOLCHAIN (set NDK)"; return 1; }
@@ -689,12 +691,12 @@ bo_profile_args() {
     echo -DBUILD_opencv_js=OFF -DBUILD_opencv_apps=OFF -DBUILD_opencv_world=OFF
   fi
   # Android NDK app: nothing from a sysroot (no Eigen/FreeType/FFmpeg/GStreamer), no Java/Android
-  # projects, no MediaNDK/NDK camera (libmediandk exports AMEDIAFORMAT_KEY_* from API 28 only,
-  # use ANDROID_PLATFORM=android-28 to get them back). The bundled 3rdparty libs are used (the
-  # Android default), ONNX Runtime only for arm64-v8a, see bo_ort_target
+  # projects. MediaNDK (video file decode/encode) and the NDK camera are on (API 28, see
+  # bo_setup_android; below API 28 libmediandk lacks AMEDIAFORMAT_KEY_*, below 24 there is no camera2ndk).
+  # The bundled 3rdparty libs are used (the Android default), ONNX Runtime only for arm64-v8a
   if [ "$base" = android ]; then
     echo -DWITH_{EIGEN,FREETYPE,FFMPEG,GSTREAMER,GTK,QT,TBB,TESSERACT,AVIF,CUDA}=OFF
-    echo -DWITH_ANDROID_MEDIANDK=OFF -DWITH_ANDROID_NATIVE_CAMERA=OFF
+    echo -DWITH_ANDROID_MEDIANDK=ON -DWITH_ANDROID_NATIVE_CAMERA=ON
     echo -DBUILD_ANDROID_PROJECTS=OFF -DBUILD_ANDROID_EXAMPLES=OFF -DBUILD_ANDROID_SERVICE=OFF
     echo -DBUILD_opencv_objc=OFF -DBUILD_opencv_objc_bindings_generator=OFF
     echo -DBUILD_opencv_js_bindings_generator=OFF
