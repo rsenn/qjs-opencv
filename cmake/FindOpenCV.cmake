@@ -198,8 +198,10 @@ macro(find_opencv)
       if(_opencv_dir_hint)
         list(APPEND CMAKE_PREFIX_PATH "${_opencv_dir_hint}")
       endif(_opencv_dir_hint)
+      # NO_CMAKE_FIND_ROOT_PATH: a cross toolchain (NDK, CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+      # would otherwise re-root these explicit absolute hints below its sysroot
       find_package(OpenCV CONFIG QUIET PATHS ${_opencv_search_paths}
-                   NO_DEFAULT_PATH)
+                   NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
     else(_opencv_search_paths)
       find_package(OpenCV CONFIG QUIET)
     endif(_opencv_search_paths)

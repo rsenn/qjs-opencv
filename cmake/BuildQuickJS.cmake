@@ -13,6 +13,10 @@
 # Compile and link use the headers and libraries in QUICKJS_BUILD_ROOT, run time (rpath, module directories) uses the
 # install prefix, and an install rule installs quickjs along with the project.
 #
+# -DQUICKJS_ENGINE=vanilla|ng  which engine to clone when no source tree is found (default vanilla, the rsenn fork;
+# ng is quickjs-ng). A tree given as QUICKJS_SOURCES_ROOT, or the parent project, is used as it is: whether it is ng is
+# read from its quickjs.h (QJS_VERSION_MAJOR), see quickjs_tree_is_ng().
+#
 # nested projects: the variables above are plain (non-cache) variables, so add_subdirectory() children inherit them and
 # find_quickjs() builds nothing. A separate configure (ExternalProject, a script) passes them as -DQUICKJS_BUILD_ROOT=..
 # -DQUICKJS_SOURCES_ROOT=.. -DQUICKJS_PREFIX=..
@@ -24,16 +28,65 @@ if(NOT DEFINED BUILD_QUICKJS)
   set_property(CACHE BUILD_QUICKJS PROPERTY STRINGS ON OFF AUTO)
 endif()
 
-set(QUICKJS_GIT_URL
-    "git@github.com:rsenn/quickjs.git"
-    CACHE STRING "quickjs repository cloned by BUILD_QUICKJS")
-set(QUICKJS_GIT_URL_FALLBACK
-    "https://github.com/rsenn/quickjs.git"
-    CACHE STRING "quickjs repository tried when QUICKJS_GIT_URL fails")
+set(QUICKJS_ENGINE
+    "vanilla"
+    CACHE STRING "Engine BUILD_QUICKJS clones when it finds no source tree: vanilla (rsenn fork) or ng (quickjs-ng)")
+set_property(CACHE QUICKJS_ENGINE PROPERTY STRINGS vanilla ng)
+
+if("${QUICKJS_ENGINE}" STREQUAL "ng")
+  set(_qjs_default_url "https://github.com/quickjs-ng/quickjs.git")
+  set(_qjs_default_fallback "")
+  set(_qjs_default_dir "quickjs-ng")
+else()
+  set(_qjs_default_url "git@github.com:rsenn/quickjs.git")
+  set(_qjs_default_fallback "https://github.com/rsenn/quickjs.git")
+  set(_qjs_default_dir "quickjs")
+endif()
+
+# a URL cache entry that still holds the other engine's default is switched along with QUICKJS_ENGINE
+foreach(_pair "QUICKJS_GIT_URL;${_qjs_default_url}" "QUICKJS_GIT_URL_FALLBACK;${_qjs_default_fallback}")
+  list(GET _pair 0 _var)
+  list(GET _pair 1 _val)
+  if(NOT DEFINED ${_var}
+     OR "${${_var}}" STREQUAL "git@github.com:rsenn/quickjs.git"
+     OR "${${_var}}" STREQUAL "https://github.com/rsenn/quickjs.git"
+     OR "${${_var}}" STREQUAL "https://github.com/quickjs-ng/quickjs.git")
+    set(${_var}
+        "${_val}"
+        CACHE STRING "quickjs repository cloned by BUILD_QUICKJS" FORCE)
+  endif()
+endforeach()
 set(QUICKJS_BUILD_OPTIONS
     ""
     CACHE STRING "extra -D options for the quickjs configure, ';' separated")
 option(BUILD_QUICKJS_INSTALL "Install the quickjs built by BUILD_QUICKJS along with this project" ON)
+
+#
+# quickjs_tree_is_ng <DIRECTORY> <OUTPUT-VARIABLE>
+#
+# Whether the quickjs.h of a source tree or include directory is quickjs-ng's: only that one defines QJS_VERSION_MAJOR.
+#
+function(quickjs_tree_is_ng DIR OUTVAR)
+  set(${OUTVAR}
+      FALSE
+      PARENT_SCOPE)
+
+  foreach(_header "${DIR}/quickjs.h" "${DIR}/quickjs/quickjs.h")
+    if(EXISTS "${_header}")
+      file(
+        STRINGS "${_header}" _line
+        REGEX "^#define[ \t]+QJS_VERSION_MAJOR"
+        LIMIT_COUNT 1)
+
+      if(_line)
+        set(${OUTVAR}
+            TRUE
+            PARENT_SCOPE)
+      endif()
+      return()
+    endif()
+  endforeach()
+endfunction()
 
 #
 # quickjs_source_dir <OUTPUT-VARIABLE>
@@ -41,9 +94,10 @@ option(BUILD_QUICKJS_INSTALL "Install the quickjs built by BUILD_QUICKJS along w
 # The quickjs source directory, in this order:
 #
 # * QUICKJS_SOURCES_ROOT, when it holds quickjs.c
-# * the parent of this project, when that is a quickjs tree (qjs-* checked out inside quickjs/): no clone
-# * third_party/quickjs when third_party/ exists, else <build>/quickjs-src: cloned from QUICKJS_GIT_URL, with its
-#   qjs-modules submodule
+# * the parent of this project, when that is a quickjs tree of the wanted engine (qjs-* checked out inside quickjs/):
+#   no clone
+# * third_party/quickjs[-ng] when third_party/ exists, else <build>/quickjs[-ng]-src: cloned from QUICKJS_GIT_URL, with
+#   its qjs-modules submodule if it has one (ng has none)
 #
 function(quickjs_source_dir OUTVAR)
   get_filename_component(_parent "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
@@ -52,17 +106,24 @@ function(quickjs_source_dir OUTVAR)
     if(_dir
        AND EXISTS "${_dir}/quickjs.c"
        AND EXISTS "${_dir}/CMakeLists.txt")
-      set(${OUTVAR}
-          "${_dir}"
-          PARENT_SCOPE)
-      return()
+      quickjs_tree_is_ng("${_dir}" _is_ng)
+
+      # an explicit QUICKJS_SOURCES_ROOT is taken as it is, the parent only when it is the engine asked for
+      if("${_dir}" STREQUAL "${QUICKJS_SOURCES_ROOT}"
+         OR (_is_ng AND "${QUICKJS_ENGINE}" STREQUAL "ng")
+         OR (NOT _is_ng AND NOT "${QUICKJS_ENGINE}" STREQUAL "ng"))
+        set(${OUTVAR}
+            "${_dir}"
+            PARENT_SCOPE)
+        return()
+      endif()
     endif()
   endforeach()
 
   if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
-    set(_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/quickjs")
+    set(_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/${_qjs_default_dir}")
   else()
-    set(_dir "${CMAKE_CURRENT_BINARY_DIR}/quickjs-src")
+    set(_dir "${CMAKE_CURRENT_BINARY_DIR}/${_qjs_default_dir}-src")
   endif()
 
   if(NOT EXISTS "${_dir}/quickjs.c")
@@ -88,7 +149,15 @@ function(quickjs_source_dir OUTVAR)
   endif()
 
   # the quickjs build includes cmake/Functions.cmake, Checks.cmake and Compat.cmake of its qjs-modules submodule
-  if(EXISTS "${_dir}/.gitmodules" AND NOT EXISTS "${_dir}/qjs-modules/cmake/Functions.cmake")
+  set(_modules_wanted FALSE)
+  if(EXISTS "${_dir}/.gitmodules")
+    file(READ "${_dir}/.gitmodules" _gitmodules)
+    if("${_gitmodules}" MATCHES "qjs-modules")
+      set(_modules_wanted TRUE)
+    endif()
+  endif()
+
+  if(_modules_wanted AND NOT EXISTS "${_dir}/qjs-modules/cmake/Functions.cmake")
     find_package(Git REQUIRED)
     message(STATUS "Fetching the qjs-modules submodule of quickjs")
 
@@ -171,6 +240,7 @@ function(quickjs_configure_args OUTVAR SRC)
     endif()
   endforeach()
 
+  # ng has no sibling projects and no -DMODULE_<X> options
   file(
     GLOB _siblings
     RELATIVE "${SRC}"
