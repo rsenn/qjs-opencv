@@ -8,7 +8,15 @@
 #          termux         Termux, aarch64 bionic, native: run it ON the phone
 #          pi-cross       the Pi, cross build on the workstation (clang + lld + ~/sysroots/pi)
 #          termux-cross   Termux, cross build on the workstation (NDK + ~/sysroots/termux/usr)
-# STEP     configure (default), build, install, deploy (cross only), smoke (cross only), where
+#          mingw64        Windows x86_64: inside an MSYS2 shell a native build (dependencies
+#                         with pacman), on Linux a cross build with x86_64-w64-mingw32-{gcc,g++}-posix
+#                         (dependencies into the sysroot with msys2-get.sh)
+#          mingw32        the same for Windows i686
+#                         (the triples x86_64-w64-mingw32 / i686-w64-mingw32 work as names too)
+# STEP     configure (default; mingw: installs the dependencies and patches first), deps (mingw:
+#          only the dependencies), build, runtime (mingw: copy the runtime DLLs next to OpenCV's; install does
+#          it too unless NORUNTIME=1), install, deploy (cross only, not mingw), smoke (cross only;
+#          mingw: compiles, runs under wine when there is one), where
 #          'configure' also prints the "To be built:" module list.
 # -n       print the cmake command instead of running it
 #
@@ -36,6 +44,14 @@
 #   ORT_VERSION    ONNX Runtime version, all targets (default 1.32.0), see fetch_onnxruntime
 #   OPENCV_DOWNLOAD_PATH  where OpenCV looks for downloads (default <sourcedir>/.cache)
 #   NDK            default /mnt/data/opt/android-ndk-r27c; /opt/android-ndk-r27c works too
+#   MINGW_SYSROOT  mingw cross: default /usr/<triple>/sys-root/mingw, else /usr/<triple>
+#   MSYS2_GET      mingw cross: msys2-get.sh (default: in PATH, else ~/Sources/Scripts/sh/msys2-get.sh)
+#   MINGW_DEPS     mingw: extra packages (names without the mingw-w64-<arch>- prefix) to install
+#   NODEPS=1       mingw: do not install any package
+#   MINGW_PKGBUILD mingw: PKGBUILD whose depends the 'full' profile installs, and the directory
+#                  with the patches (default ~/Sources/js-engines/mingw-w64-opencv/PKGBUILD)
+#   MINGW_PATCHES  mingw: patches to try (default: the ones of the PKGBUILD that make sense without
+#                  Python/VTK); only those that apply cleanly to the checkout are used; none = off
 #   PI_SYSROOT, TERMUX_SYSROOT, NDK, ANDROID_PLATFORM, PI_HOST, TERMUX_HOST, PI_DEPLOY
 
 # Note: to change options of an existing build dir delete its CMakeCache.txt, do not sed-edit it
@@ -48,6 +64,9 @@
 #   host x86_64   runtimes/linux-x64/native/*.so          onnxruntime-linux-x64-<ver>.tgz
 #   host aarch64  runtimes/linux-arm64/native/*.so        onnxruntime-linux-aarch64-<ver>.tgz
 #   pi, pi-cross  runtimes/linux-arm64/native/*.so        onnxruntime-linux-aarch64-<ver>.tgz
+#   mingw64       runtimes/win-x64/native/onnxruntime.{dll,lib}   onnxruntime-win-x64-<ver>.tgz
+#                 (no win-x86 in the package: mingw32 has no ORT). Handed over as ONNXRT_ROOT_DIR like the
+#                 Android one; ld links the MSVC import library onnxruntime.lib, the DLLs go to bin/ (step runtime)
 #   termux, -cross runtimes/android/native/onnxruntime.aar, its jni/arm64-v8a/libonnxruntime.so
 #                 onnxruntime-android-arm64-<ver>.tgz: OpenCV has no download for it, so it is unpacked
 #                 next to the tgz and handed over as ONNXRT_ROOT_DIR (+ HAVE_ONNXRUNTIME=1, see bo_ort_args).
@@ -63,6 +82,7 @@ bo_ort_target() {
   host:x86_64) ort_name=onnxruntime-linux-x64-$ort_ver ort_rt=linux-x64 ;;
   host:aarch64 | pi:*) ort_name=onnxruntime-linux-aarch64-$ort_ver ort_rt=linux-arm64 ;;
   termux:*) ort_name=onnxruntime-android-arm64-$ort_ver ort_rt=android ort_aar=1 ;;
+  mingw:x86_64) ort_name=onnxruntime-win-x64-$ort_ver ort_rt=win-x64 ort_aar=1 ;;
   *) ort_name= ;;
   esac
   [ -n "$ort_name" ]
@@ -99,7 +119,13 @@ fetch_onnxruntime() {
       mv "$nupkg.part" "$nupkg"; }; } &&
       unzip -q -o "$nupkg" 'build/native/include/*' "runtimes/$ort_rt/native/*" -d "${tmp:?}/x" &&
       cp -a "${tmp:?}"/x/build/native/include/. "${tmp:?}/$ort_name/include/" &&
-      if [ -n "$ort_aar" ]; then
+      if [ "$ort_rt" = win-x64 ]; then
+        # headers where FindONNX.cmake looks: include/onnxruntime/
+        mkdir -p "${tmp:?}/$ort_name/include/onnxruntime" &&
+          cp -a "${tmp:?}"/x/build/native/include/. "${tmp:?}/$ort_name/include/onnxruntime/" &&
+          cp -a "${tmp:?}"/x/runtimes/win-x64/native/onnxruntime.dll "${tmp:?}"/x/runtimes/win-x64/native/onnxruntime.lib \
+            "${tmp:?}"/x/runtimes/win-x64/native/onnxruntime_providers_shared.dll "${tmp:?}/$ort_name/lib/"
+      elif [ -n "$ort_aar" ]; then
         unzip -q -o "${tmp:?}/x/runtimes/android/native/onnxruntime.aar" jni/arm64-v8a/libonnxruntime.so -d "${tmp:?}/aar" &&
           cp -a "${tmp:?}/aar/jni/arm64-v8a/libonnxruntime.so" "${tmp:?}/$ort_name/lib/"
       else
@@ -242,12 +268,17 @@ BO_MIN_LIST=core,imgproc,imgcodecs,videoio,highgui,calib3d,calib,3d,features2d,f
 bo_setup_target() {
   target=$1
   case $target in
+  mingw64 | x86_64-w64-mingw32) target=mingw64 ;;
+  mingw32 | i686-w64-mingw32) target=mingw32 ;;
   host | pi | termux | pi-cross | termux-cross) ;;
-  *) bo_log "unknown target '$target' (host pi termux pi-cross termux-cross)"; return 1 ;;
+  *) bo_log "unknown target '$target' (host pi termux pi-cross termux-cross mingw64 mingw32)"; return 1 ;;
   esac
   native=true
   case $target in *-cross) native=false ;; esac
+  # mingw: native only inside an MSYS2 shell (pacman), else a cross build on Linux
+  case $target in mingw*) case $(uname -s) in MINGW* | MSYS* | CYGWIN*) ;; *) native=false ;; esac ;; esac
   base=${target%-cross}
+  case $base in mingw*) base=mingw ;; esac
 
   # sources
   if [ -z "$sourcedir" ]; then
@@ -292,6 +323,16 @@ bo_setup_target() {
       case $(uname -a)$PREFIX in *ndroid* | */com.termux/*) ;; *) bo_log "target termux runs on the phone, use termux-cross here"; return 1 ;; esac
     fi
     ;;
+  mingw)
+    case $target in
+    mingw64) arch=x86_64 ;;
+    mingw32) arch=i686 ;;
+    esac
+    mingw_host=$arch-w64-mingw32
+    osname=-mingw
+    : ${PROFILE:=min}
+    : ${prefix:=/opt/opencv-$ver-$arch-mingw}
+    ;;
   esac
   : ${STAGE:=/opt/opencv-$ver-$arch$osname-stage}
   : ${builddir:=$PWD/build/opencv-$ver-$target}
@@ -303,12 +344,13 @@ bo_setup_target() {
   stage_prefix=$prefix
   $native || stage_prefix=$STAGE$prefix
 
-  if ! $native; then
+  if ! $native || [ "$base" = mingw ]; then
     mkdir -p "$builddir"
     bd=$(cd "$builddir" && pwd)
     case $base in
     pi) bo_setup_pi_cross ;;
     termux) bo_setup_termux_cross ;;
+    mingw) bo_setup_mingw ;;
     esac || return 1
   fi
   return 0
@@ -402,6 +444,127 @@ EOF
   )
 }
 
+# cfg-mingw of cfg.sh: the -posix compilers (the default alternatives may be the win32 thread
+# model, whose libstdc++ has no std::thread/std::mutex) and the sysroot of the mingw packages
+bo_setup_mingw() {
+  h=$mingw_host
+  # the PKGBUILD's options: no rpath, no versioned DLL names (libopencv_core.dll), no PCH,
+  # no MLAS assembly (it needs MSVC/clang), _POSIX_SOURCE for the mingw headers
+  target_args=(-DCMAKE_SKIP_RPATH=ON -DCMAKE_DLL_NAME_WITH_SOVERSION=ON -DOPENCV_DLLVERSION=
+    -DENABLE_PRECOMPILED_HEADERS=OFF -DOPENCV_DNN_MLAS_ENABLED=OFF
+    "-DCMAKE_C_FLAGS=-D_POSIX_SOURCE -Wno-attributes" "-DCMAKE_CXX_FLAGS=-D_POSIX_SOURCE -Wno-attributes")
+  if $native; then
+    command -v pacman >/dev/null || { bo_log "no pacman: run the native mingw build in an MSYS2 shell"; return 1; }
+    PKG_CONFIG=
+    return 0
+  fi
+  if [ -z "$MINGW_SYSROOT" ]; then
+    for d in /usr/$h/sys-root/mingw /usr/$h; do
+      [ -d "$d/include" ] && { MINGW_SYSROOT=$d; break; }
+    done
+  fi
+  [ -d "$MINGW_SYSROOT/include" ] || { bo_log "no mingw sysroot for $h (set MINGW_SYSROOT)"; return 1; }
+  mw_cc=$h-gcc-posix
+  mw_cxx=$h-g++-posix
+  command -v "$mw_cc" >/dev/null || mw_cc=$h-gcc
+  command -v "$mw_cxx" >/dev/null || mw_cxx=$h-g++
+  command -v "$mw_cxx" >/dev/null || { bo_log "no $h-g++ (apt install g++-mingw-w64)"; return 1; }
+  cat >"$bd/mingw-toolchain.cmake" <<EOF
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_PROCESSOR $arch)
+set(CMAKE_C_COMPILER $mw_cc)
+set(CMAKE_CXX_COMPILER $mw_cxx)
+set(CMAKE_RC_COMPILER $h-windres)
+set(CMAKE_FIND_ROOT_PATH $MINGW_SYSROOT)
+set(CMAKE_PREFIX_PATH $MINGW_SYSROOT)
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+EOF
+  TOOLCHAIN=$bd/mingw-toolchain.cmake
+  # no pkg-config: the Windows build finds its libraries through the find_package modules
+  PKG_CONFIG=
+  cross_cxx=$mw_cxx
+  cross_flags=
+  target_args+=(-DCMAKE_TOOLCHAIN_FILE:FILEPATH=$TOOLCHAIN -DOPENCV_ENABLE_PKG_CONFIG=OFF)
+}
+
+# package names (without the mingw-w64-<arch>- prefix) the build needs. min: what the modules of
+# BO_MIN_LIST use; full: the PKGBUILD's depends/makedepends minus host tools and the Python/Qt/VTK parts
+bo_mingw_pkgs() {
+  pkgb=${MINGW_PKGBUILD:-$HOME/Sources/js-engines/mingw-w64-opencv/PKGBUILD}
+  list=(zlib libpng libjpeg-turbo libtiff libwebp openjpeg2 jasper openexr freetype harfbuzz eigen3)
+  if [ "$PROFILE" = full ] && [ -r "$pkgb" ]; then
+    list=($(grep -v '^[[:space:]]*#' "$pkgb" | grep -o '\${MINGW_PACKAGE_PREFIX}-[A-Za-z0-9_+.-]*' |
+      sed 's/^[^}]*}-//' | grep -Ev '^(opencv|python-.*|cc|fc|cmake|ninja|qt6-.*|vtk|ogre3d|vulkan-.*|gst-plugins-base|ffmpeg)$' | sort -u))
+  fi
+  echo "${list[@]}" $MINGW_DEPS
+}
+
+# dependencies: pacman in an MSYS2 shell, msys2-get.sh into the cross sysroot
+bo_deps() {
+  [ "$base" = mingw ] || { bo_log "deps is for the mingw targets"; return 1; }
+  [ -n "$NODEPS" ] && return 0
+  pk=$(bo_mingw_pkgs)
+  if $native; then
+    pre=${MINGW_PACKAGE_PREFIX:-mingw-w64-$arch}
+    cmd=(pacman -S --needed --noconfirm)
+    for n in $pk; do cmd+=("$pre-$n"); done
+  else
+    g=${MSYS2_GET:-$(command -v msys2-get.sh)}
+    [ -x "$g" ] || g=$HOME/Sources/Scripts/sh/msys2-get.sh
+    [ -x "$g" ] || { bo_log "no msys2-get.sh (set MSYS2_GET)"; return 1; }
+    cmd=("$g" -k -r "$target" $pk)
+  fi
+  if [ -n "$DRYRUN" ]; then printf '(%q' "${cmd[0]}"; printf ' %q' "${cmd[@]:1}"; echo ')'; return 0; fi
+  bo_log "installing dependencies: $pk"
+  "${cmd[@]}"
+}
+
+# The patches of the PKGBUILD target OpenCV 5.x and some are only for Python/VTK/FFmpeg 9, so: try
+# each one with --dry-run and apply only those that fit, on a copy ($builddir/src), never on the
+# checkout. Sets sourcedir/EXTRA_MODULES to the copies when at least one patch applies.
+bo_mingw_patch() {
+  [ "$MINGW_PATCHES" = none ] && return 0
+  pdir=$(dirname "${MINGW_PKGBUILD:-$HOME/Sources/js-engines/mingw-w64-opencv/PKGBUILD}")
+  [ -d "$pdir" ] || return 0
+  # downloads (ONNX Runtime) stay in the original checkout's cache, not in the patched copy
+  : ${OPENCV_DOWNLOAD_PATH:=$sourcedir/.cache}
+  export OPENCV_DOWNLOAD_PATH
+  : ${MINGW_PATCHES:=0001 0002 0003 0004 0005 0008 0015 0102 0104}
+  stamp=$builddir/src/.patched
+  if [ -f "$stamp" ]; then
+    sourcedir=$builddir/src/opencv
+    [ -d "$builddir/src/opencv_contrib" ] && EXTRA_MODULES=$builddir/src/opencv_contrib/modules
+    return 0
+  fi
+  ok=
+  for n in $MINGW_PATCHES; do
+    f=$(ls "$pdir/$n"-*.patch 2>/dev/null | head -n1)
+    [ -n "$f" ] || continue
+    case $n in 01*) t=${sourcedir}_contrib ;; *) t=$sourcedir ;; esac
+    [ -d "$t" ] || continue
+    if (cd "$t" && patch -Np1 --dry-run -s -i "$f" >/dev/null 2>&1); then ok="$ok $n"
+    else bo_log "patch $n does not apply to $ver, skipped"; fi
+  done
+  [ -n "$ok" ] || return 0
+  [ -n "$DRYRUN" ] && { bo_log "patches that would be applied on a copy:$ok"; return 0; }
+  bo_log "copying the sources to $builddir/src and applying:$ok"
+  mkdir -p "$builddir/src" || return 1
+  rsync -a --delete --exclude .git --exclude .cache "$sourcedir/" "$builddir/src/opencv/" || return 1
+  [ -d "${sourcedir}_contrib" ] && { rsync -a --delete --exclude .git "${sourcedir}_contrib/" "$builddir/src/opencv_contrib/" || return 1; }
+  for n in $ok; do
+    f=$(ls "$pdir/$n"-*.patch | head -n1)
+    case $n in 01*) t=$builddir/src/opencv_contrib ;; *) t=$builddir/src/opencv ;; esac
+    (cd "$t" && patch -Np1 -s -i "$f") || return 1
+  done
+  echo "$ok" >"$stamp"
+  sourcedir=$builddir/src/opencv
+  [ -d "$builddir/src/opencv_contrib" ] && EXTRA_MODULES=$builddir/src/opencv_contrib/modules
+  return 0
+}
+
 # ----------------------------------------------------------------------------
 # configure / build / install
 
@@ -426,7 +589,7 @@ bo_profile_args() {
     # the Pi's TBB 2020.3 headers (tbb/task.h: kind_type(bound+1) out of the enum's range) are a hard error for
     # clang >= 16 and no warning flag changes that: the clang cross build uses OpenCV's pthreads backend instead
     [ "$base" = pi ] && ! $native && echo -DWITH_TBB=OFF
-    $native && cuda_opencv
+    $native && [ "$base" != mingw ] && cuda_opencv
     ;;
   min)
     echo -DBUILD_LIST="${BUILD_LIST:-$BO_MIN_LIST}"
@@ -468,6 +631,22 @@ bo_profile_args() {
     echo -DWITH_AVIF=OFF
     $native || echo -DBUILD_OPENJPEG=ON
   fi
+  # Windows: no V4L/GTK/GStreamer/VA/gphoto2/TBB, no FFmpeg (videoio uses MSMF/DSHOW), no
+  # Python/Java/apps (host tools, or they need the Windows ones)
+  if [ "$base" = mingw ]; then
+    # the bundled libjpeg-turbo assembles its SIMD code with NASM (win64/win32 output format, NASM >= 2.x):
+    # an old nasm first in PATH (/usr/local/bin/nasm -> /opt/diet is 0.98) fails with "unrecognised output
+    # format `win64'", so no SIMD when the nasm found is too old or missing
+    nv=$(nasm -v 2>/dev/null | sed -n 's/^NASM version \([0-9][0-9.]*\).*/\1/p')
+    if [ -z "$nv" ] || [ "$(printf '2.10\n%s\n' "$nv" | sort -V | head -n1)" != 2.10 ]; then
+      bo_log "nasm ${nv:-not found}: too old for win64/win32 objects, libjpeg-turbo SIMD off"
+      echo -DENABLE_LIBJPEG_TURBO_SIMD=OFF
+    fi
+    echo -DWITH_{GTK,V4L,GSTREAMER,VA,VA_INTEL,GPHOTO2,TBB,FFMPEG,CUDA,QT,TESSERACT}=OFF
+    echo -DBUILD_opencv_python2=OFF -DBUILD_opencv_python3=OFF -DBUILD_opencv_python_bindings_generator=OFF
+    echo -DBUILD_JAVA=OFF -DBUILD_opencv_java=OFF -DBUILD_opencv_java_bindings_generator=OFF
+    echo -DBUILD_opencv_js=OFF -DBUILD_opencv_apps=OFF -DBUILD_opencv_world=OFF
+  fi
   # ONNX Runtime for cv::dnn ENGINE_ORT (MobileSAM), all targets that have a package
   bo_ort_args
 }
@@ -486,6 +665,11 @@ configure_opencv() {
     base=host
   fi
   bo_pick_cmake || return 1
+  if [ "$base" = mingw ]; then
+    bo_deps || return 1
+    mkdir -p "$builddir"
+    bo_mingw_patch || return 1
+  fi
   prepare_opencv
   fetch_onnxruntime || return 1
 
@@ -545,6 +729,56 @@ build_opencv() {
   return "$rc"
 }
 
+# Windows runtime: copy next to opencv's DLLs everything they need at run time that Windows does not
+# have itself: the mingw runtime (libstdc++, libgcc, libwinpthread), the DLLs of the dependency
+# packages (freetype, harfbuzz, png, ...) and ONNX Runtime. Found by walking the import tables
+# (objdump -p) of every DLL, starting from the OpenCV ones; DLLs found in none of the search dirs are
+# system DLLs (kernel32, msvcrt, ...) and left alone.
+bo_mingw_runtime() {
+  [ "$base" = mingw ] || { bo_log "runtime is for the mingw targets"; return 1; }
+  h=$mingw_host
+  bin=$(dirname "$(find "$stage_prefix" -name 'libopencv_core*.dll' 2>/dev/null | head -n1)")
+  [ -d "$bin" ] && [ "$bin" != . ] || { bo_log "no OpenCV DLLs under $stage_prefix (step install)"; return 1; }
+  if $native; then od=objdump; else od=$h-objdump; fi
+  dirs=()
+  if $native; then dirs+=("${MINGW_PREFIX:-/mingw64}/bin")
+  else
+    dirs+=("$MINGW_SYSROOT/bin")
+    cxx=$h-g++-posix
+    command -v "$cxx" >/dev/null || cxx=$h-g++
+    for lib in libstdc++-6.dll libgcc_s_seh-1.dll libgcc_s_dw2-1.dll libwinpthread-1.dll libgomp-1.dll; do
+      f=$("$cxx" -print-file-name=$lib)
+      [ -e "$f" ] && dirs+=("$(dirname "$f")")
+    done
+    [ -d /usr/$h/lib ] && dirs+=(/usr/$h/lib)
+  fi
+  ort=$(ls -d "${OPENCV_DOWNLOAD_PATH:-$sourcedir/.cache}"/onnxruntime/onnxruntime-win-x64-*/lib 2>/dev/null | tail -n1)
+  [ -n "$ort" ] && [ "$arch" = x86_64 ] && dirs+=("$ort")
+  [ -n "$DRYRUN" ] && { echo "(copy the runtime DLLs of $bin from: ${dirs[*]})"; return 0; }
+  queue=("$bin"/*.dll)
+  seen=" "
+  n=0
+  while [ ${#queue[@]} -gt 0 ]; do
+    f=${queue[0]}
+    queue=("${queue[@]:1}")
+    for d in $("$od" -p "$f" 2>/dev/null | sed -n 's/^[[:space:]]*DLL Name: //p'); do
+      case $seen in *" ${d,,} "*) continue ;; esac
+      seen="$seen${d,,} "
+      [ -e "$bin/$d" ] && { queue+=("$bin/$d"); continue; }
+      for dd in "${dirs[@]}"; do
+        [ -e "$dd/$d" ] || continue
+        cp -L "$dd/$d" "$bin/" && { queue+=("$bin/$d"); n=$((n + 1)); }
+        break
+      done
+    done
+  done
+  # ORT is loaded by name at run time, not imported: copy it explicitly
+  if [ -n "$ort" ] && [ "$arch" = x86_64 ]; then
+    cp -L "$ort"/onnxruntime*.dll "$bin/" && n=$((n + 1))
+  fi
+  bo_log "runtime: $n DLLs copied to $bin"
+}
+
 # a populated prefix is never installed over: FORCE=1 to do it anyway
 bo_install() {
   bo_pick_cmake || return 1
@@ -558,11 +792,16 @@ bo_install() {
   else
     DESTDIR=$STAGE "$CMAKE" --install "$builddir" 2>&1 | tail -n 3
   fi
+  [ "${PIPESTATUS[0]}" = 0 ] || return 1
+  [ "$base" = mingw ] && [ -z "$NORUNTIME" ] && bo_mingw_runtime
+  return 0
 }
 
 # where the result is and what to give qjs-opencv
 bo_where() {
   d=$(ls -d "$stage_prefix"/lib/cmake/opencv* "$stage_prefix"/lib64/cmake/opencv* "$stage_prefix"/sdk/native/jni 2>/dev/null | head -n1)
+  # Windows layout: OpenCVConfig.cmake in the prefix root, libs in <x64|x86>/mingw/{lib,bin}
+  [ -z "$d" ] && [ -e "$stage_prefix/OpenCVConfig.cmake" ] && d=$stage_prefix
   echo "target:       $target ($arch${osname}, opencv $ver, profile $PROFILE)"
   echo "build dir:    $builddir"
   echo "prefix:       $prefix  (on the device)"
@@ -574,6 +813,7 @@ bo_where() {
 # copy the staged tree to the device
 bo_deploy() {
   $native && { bo_log "deploy is for the cross targets"; return 1; }
+  [ "$base" = mingw ] && { bo_log "no deploy for mingw: copy $stage_prefix to the Windows machine"; return 1; }
   [ -d "$stage_prefix" ] || { bo_log "nothing staged at $stage_prefix (step install)"; return 1; }
   case $base in
   pi)
@@ -595,6 +835,7 @@ bo_deploy() {
 # a tiny program built with the cross compiler, copied to the device and run there
 bo_smoke() {
   $native && { bo_log "smoke is for the cross targets"; return 1; }
+  [ "$base" = mingw ] && { bo_smoke_mingw; return; }
   [ -d "$stage_prefix/lib" ] || { bo_log "nothing staged at $stage_prefix"; return 1; }
   inc=$(ls -d "$stage_prefix"/include/opencv* | head -n1)
   cat >"$builddir/version.cpp" <<'EOF'
@@ -620,6 +861,29 @@ EOF
   esac
 }
 
+# mingw: the import library is libopencv_core<ver>.dll.a (version suffix), the DLL sits in bin/
+bo_smoke_mingw() {
+  inc=$(ls -d "$stage_prefix"/include/opencv* 2>/dev/null | head -n1)
+  imp=$(find "$stage_prefix" -name 'libopencv_core*.dll.a' 2>/dev/null | head -n1)
+  dll=$(find "$stage_prefix" -name 'libopencv_core*.dll' 2>/dev/null | head -n1)
+  [ -n "$inc" ] && [ -n "$imp" ] && [ -n "$dll" ] || { bo_log "nothing staged at $stage_prefix (step install)"; return 1; }
+  cat >"$builddir/version.cpp" <<'EOF'
+#include <opencv2/core.hpp>
+#include <iostream>
+int main() { std::cout << "opencv " << cv::getVersionString() << std::endl; return 0; }
+EOF
+  exe=$builddir/version-$target.exe
+  "$cross_cxx" -std=c++17 -O1 -I"$inc" "$builddir/version.cpp" -o "$exe" "$imp" || return 1
+  file "$exe" | cut -c1-150
+  if command -v wine >/dev/null; then
+    # the mingw runtime DLLs (libstdc++, libgcc, winpthread) live next to the compiler
+    rt=$(dirname "$("$cross_cxx" -print-file-name=libstdc++-6.dll)")
+    WINEDEBUG=-all WINEPATH="$(winepath -w "$(dirname "$dll")");$(winepath -w "$rt")" timeout 60 wine "$exe"
+  else
+    bo_log "no wine: $exe built, not run (needs the DLLs in $(dirname "$dll"))"
+  fi
+}
+
 bo_main() {
   DRYRUN=
   [ "$1" = -n ] && { DRYRUN=1; shift; }
@@ -630,6 +894,8 @@ bo_main() {
   for step in "$@"; do
     case $step in
     configure) configure_opencv ;;
+    deps) bo_deps ;;
+    runtime) bo_mingw_runtime ;;
     build) build_opencv ;;
     install) bo_install ;;
     deploy) bo_deploy ;;
