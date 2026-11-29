@@ -13,6 +13,18 @@
 <body class="has-sidebar" data-site="qjs-opencv" data-root="">
 <header class="topbar">
   <a class="brand" href="index.html"><span class="mark">{ }</span> <span class="brand-name">qjs-opencv</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../qjs-opencv/index.html" aria-current="true"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+    </ul>
+  </details>
   <nav class="topnav">
     <a href="getting-started.html">Get started</a>
     <a href="docs/algorithms.html">Docs</a>
@@ -103,6 +115,170 @@
 }
 
 <span class="t-fn">main</span>(...<span class="t-prop">scriptArgs</span>.<span class="t-fn">slice</span>(<span class="t-num">1</span>));</code></pre></div>
+<h2 id="fisheye-undistortjs"><a class="anchor" href="#fisheye-undistortjs" aria-hidden="true">#</a>fisheye-undistort.js</h2>
+<p>Fisheye camera: calibrate once from chessboard photos, then undistort every frame with precomputed maps.</p>
+<p><a href="https://github.com/rsenn/qjs-opencv/blob/main/examples/fisheye-undistort.js" target="_blank" rel="noopener">source on GitHub</a></p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-cm">/* Fisheye camera: calibrate once from chessboard photos, then undistort
+ * every frame with precomputed maps.
+ *
+ *   qjsm examples/fisheye-undistort.js calibrate DIR [COLSxROWS] [SQUARE_M] [OUT.json]
+ *       reads DIR/*.jpg|png, finds the inner corners (default 9x6, 0.025 m
+ *       squares), runs cv.fisheye.calibrate and writes K, D and the image
+ *       size to OUT.json (default fisheye.json)
+ *
+ *   qjsm examples/fisheye-undistort.js undistort CALIB.json [SOURCE] [FRAMES] [BALANCE]
+ *       SOURCE is a camera index, a video file or "raspicam" (libcamera,
+ *       needs a build with USE_LCCV); the default is camera 0. The maps are
+ *       built once, every frame costs one cv.remap. FRAMES &gt; 0 stops after
+ *       that many frames and prints the frame rate (no window needed);
+ *       BALANCE 0..1 trades field of view (1) against black borders (0).
+ *
+ *   qjsm examples/fisheye-undistort.js image CALIB.json IN.jpg OUT.png [BALANCE]
+ *       undistorts one picture
+ *
+ * K and D can also be given directly, skipping the calibration: put
+ * {"K": [fx,0,cx, 0,fy,cy, 0,0,1], "D": [k1,k2,k3,k4], "size": [w, h]} in the
+ * JSON file.
+ */</span>
+<span class="t-kw">import</span> <span class="t-op">*</span> <span class="t-id">as</span> <span class="t-id">cv</span> <span class="t-kw">from</span> <span class="t-str">'opencv'</span>;
+<span class="t-kw">import</span> <span class="t-op">*</span> <span class="t-id">as</span> <span class="t-id">std</span> <span class="t-kw">from</span> <span class="t-str">'std'</span>;
+<span class="t-kw">import</span> <span class="t-op">*</span> <span class="t-id">as</span> <span class="t-id">os</span> <span class="t-kw">from</span> <span class="t-str">'os'</span>;
+
+<span class="t-kw">const</span> [<span class="t-id">mode</span>, ...<span class="t-prop">args</span>] <span class="t-op">=</span> <span class="t-id">scriptArgs</span>.<span class="t-fn">slice</span>(<span class="t-num">1</span>);
+
+<span class="t-kw">function</span> <span class="t-fn">usage</span>() {
+  <span class="t-id">std</span>.<span class="t-prop">err</span>.<span class="t-fn">puts</span>(<span class="t-id">scriptArgs</span>[<span class="t-num">0</span>] <span class="t-op">+</span> <span class="t-str">': calibrate DIR [COLSxROWS] [SQUARE_M] [OUT.json] | undistort CALIB.json [SOURCE] [FRAMES] [BALANCE] | image CALIB.json IN OUT [BALANCE]\n'</span>);
+  <span class="t-id">std</span>.<span class="t-fn">exit</span>(<span class="t-num">1</span>);
+}
+
+<span class="t-kw">function</span> <span class="t-fn">loadCalibration</span>(<span class="t-id">file</span>) {
+  <span class="t-kw">const</span> <span class="t-id">c</span> <span class="t-op">=</span> <span class="t-type">JSON</span>.<span class="t-fn">parse</span>(<span class="t-id">std</span>.<span class="t-fn">loadFile</span>(<span class="t-id">file</span>));
+
+  <span class="t-kw">return</span> { <span class="t-type">K</span><span class="t-op">:</span> <span class="t-id">cv</span>.<span class="t-fn">matFromArray</span>(<span class="t-num">3</span>, <span class="t-num">3</span>, <span class="t-id">cv</span>.<span class="t-type">CV_64F</span>, <span class="t-id">c</span>.<span class="t-type">K</span>), <span class="t-type">D</span><span class="t-op">:</span> <span class="t-id">cv</span>.<span class="t-fn">matFromArray</span>(<span class="t-num">4</span>, <span class="t-num">1</span>, <span class="t-id">cv</span>.<span class="t-type">CV_64F</span>, <span class="t-id">c</span>.<span class="t-type">D</span>), <span class="t-id">size</span><span class="t-op">:</span> <span class="t-id">c</span>.<span class="t-prop">size</span>, <span class="t-id">rms</span><span class="t-op">:</span> <span class="t-id">c</span>.<span class="t-prop">rms</span> };
+}
+
+<span class="t-kw">function</span> <span class="t-fn">calibrate</span>(<span class="t-id">dir</span>, <span class="t-id">patternArg</span> <span class="t-op">=</span> <span class="t-str">'9x6'</span>, <span class="t-id">square</span> <span class="t-op">=</span> <span class="t-str">'0.025'</span>, <span class="t-id">out</span> <span class="t-op">=</span> <span class="t-str">'fisheye.json'</span>) {
+  <span class="t-kw">const</span> [<span class="t-id">cols</span>, <span class="t-id">rows</span>] <span class="t-op">=</span> <span class="t-id">patternArg</span>.<span class="t-fn">split</span>(<span class="t-str">'x'</span>).<span class="t-fn">map</span>(<span class="t-type">Number</span>);
+  <span class="t-kw">const</span> <span class="t-id">pattern</span> <span class="t-op">=</span> [<span class="t-id">cols</span>, <span class="t-id">rows</span>];
+  <span class="t-kw">const</span> <span class="t-id">squareSize</span> <span class="t-op">=</span> <span class="t-fn">Number</span>(<span class="t-id">square</span>);
+
+  <span class="t-cm">/* the board's corners, row by row, on the plane z = 0 */</span>
+  <span class="t-kw">const</span> <span class="t-id">board</span> <span class="t-op">=</span> [];
+  <span class="t-kw">for</span>(<span class="t-kw">let</span> <span class="t-id">y</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-id">y</span> <span class="t-op">&lt;</span> <span class="t-id">rows</span>; <span class="t-id">y</span><span class="t-op">++</span>) <span class="t-kw">for</span>(<span class="t-kw">let</span> <span class="t-id">x</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-id">x</span> <span class="t-op">&lt;</span> <span class="t-id">cols</span>; <span class="t-id">x</span><span class="t-op">++</span>) <span class="t-id">board</span>.<span class="t-fn">push</span>(<span class="t-id">x</span> <span class="t-op">*</span> <span class="t-id">squareSize</span>, <span class="t-id">y</span> <span class="t-op">*</span> <span class="t-id">squareSize</span>, <span class="t-num">0</span>);
+  <span class="t-kw">const</span> <span class="t-id">boardMat</span> <span class="t-op">=</span> <span class="t-id">cv</span>.<span class="t-fn">matFromArray</span>(<span class="t-id">cols</span> <span class="t-op">*</span> <span class="t-id">rows</span>, <span class="t-num">1</span>, <span class="t-id">cv</span>.<span class="t-type">CV_64FC3</span>, <span class="t-id">board</span>);
+
+  <span class="t-kw">const</span> [<span class="t-id">names</span>] <span class="t-op">=</span> <span class="t-id">os</span>.<span class="t-fn">readdir</span>(<span class="t-id">dir</span>);
+  <span class="t-kw">const</span> <span class="t-id">files</span> <span class="t-op">=</span> <span class="t-id">names</span>.<span class="t-fn">filter</span>(<span class="t-id">n</span> <span class="t-op">=&gt;</span> <span class="t-op">/</span>\.(<span class="t-id">jpe</span><span class="t-op">?</span><span class="t-id">g</span><span class="t-op">|</span><span class="t-id">png</span><span class="t-op">|</span><span class="t-id">bmp</span>)$<span class="t-op">/</span><span class="t-id">i</span>.<span class="t-fn">test</span>(<span class="t-id">n</span>)).<span class="t-fn">sort</span>();
+  <span class="t-kw">const</span> <span class="t-id">objectPoints</span> <span class="t-op">=</span> [], <span class="t-id">imagePoints</span> <span class="t-op">=</span> [];
+  <span class="t-kw">let</span> <span class="t-id">size</span> <span class="t-op">=</span> <span class="t-atom">null</span>;
+
+  <span class="t-kw">for</span>(<span class="t-kw">const</span> <span class="t-id">name</span> <span class="t-kw">of</span> <span class="t-id">files</span>) {
+    <span class="t-kw">const</span> <span class="t-id">img</span> <span class="t-op">=</span> <span class="t-id">cv</span>.<span class="t-fn">imread</span>(<span class="t-id">dir</span> <span class="t-op">+</span> <span class="t-str">'/'</span> <span class="t-op">+</span> <span class="t-id">name</span>);
+    <span class="t-kw">const</span> <span class="t-id">gray</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>();
+
+    <span class="t-kw">if</span>(<span class="t-id">img</span>.<span class="t-fn">empty</span>()) <span class="t-kw">continue</span>;
+    <span class="t-id">cv</span>.<span class="t-fn">cvtColor</span>(<span class="t-id">img</span>, <span class="t-id">gray</span>, <span class="t-id">cv</span>.<span class="t-type">COLOR_BGR2GRAY</span>);
+    <span class="t-id">size</span> <span class="t-op">=</span> [<span class="t-id">gray</span>.<span class="t-prop">cols</span>, <span class="t-id">gray</span>.<span class="t-prop">rows</span>];
+
+    <span class="t-kw">const</span> <span class="t-id">corners</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>();
+    <span class="t-kw">const</span> <span class="t-id">found</span> <span class="t-op">=</span> <span class="t-id">cv</span>.<span class="t-fn">findChessboardCorners</span>(<span class="t-id">gray</span>, <span class="t-id">pattern</span>, <span class="t-id">corners</span>, <span class="t-id">cv</span>.<span class="t-type">CALIB_CB_ADAPTIVE_THRESH</span> <span class="t-op">|</span> <span class="t-id">cv</span>.<span class="t-type">CALIB_CB_NORMALIZE_IMAGE</span> <span class="t-op">|</span> <span class="t-id">cv</span>.<span class="t-type">CALIB_CB_FAST_CHECK</span>);
+
+    <span class="t-kw">if</span>(<span class="t-op">!</span><span class="t-id">found</span>) {
+      <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-id">name</span>, <span class="t-str">': no chessboard'</span>);
+      <span class="t-kw">continue</span>;
+    }
+
+    <span class="t-id">cv</span>.<span class="t-fn">cornerSubPix</span>(<span class="t-id">gray</span>, <span class="t-id">corners</span>, [<span class="t-num">3</span>, <span class="t-num">3</span>], [<span class="t-op">-</span><span class="t-num">1</span>, <span class="t-op">-</span><span class="t-num">1</span>], [<span class="t-num">3</span> <span class="t-cm">/* TermCriteria EPS + COUNT */</span>, <span class="t-num">30</span>, <span class="t-num">0.01</span>]);
+
+    <span class="t-kw">const</span> <span class="t-id">pts</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>();
+    <span class="t-id">corners</span>.<span class="t-fn">convertTo</span>(<span class="t-id">pts</span>, <span class="t-id">cv</span>.<span class="t-type">CV_64FC2</span>);
+    <span class="t-id">objectPoints</span>.<span class="t-fn">push</span>(<span class="t-id">boardMat</span>);
+    <span class="t-id">imagePoints</span>.<span class="t-fn">push</span>(<span class="t-id">pts</span>);
+    <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-id">name</span>, <span class="t-str">': ok'</span>);
+  }
+
+  <span class="t-kw">if</span>(<span class="t-id">objectPoints</span>.<span class="t-prop">length</span> <span class="t-op">&lt;</span> <span class="t-num">5</span>) <span class="t-kw">throw</span> <span class="t-kw">new</span> <span class="t-fn">Error</span>(<span class="t-str">`need at least 5 usable images, got ${objectPoints.length}`</span>);
+
+  <span class="t-kw">const</span> <span class="t-type">K</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>(), <span class="t-type">D</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>(), <span class="t-id">rvecs</span> <span class="t-op">=</span> [], <span class="t-id">tvecs</span> <span class="t-op">=</span> [];
+  <span class="t-kw">const</span> <span class="t-id">rms</span> <span class="t-op">=</span> <span class="t-id">cv</span>.<span class="t-prop">fisheye</span>.<span class="t-fn">calibrate</span>(<span class="t-id">objectPoints</span>, <span class="t-id">imagePoints</span>, <span class="t-id">size</span>, <span class="t-type">K</span>, <span class="t-type">D</span>, <span class="t-id">rvecs</span>, <span class="t-id">tvecs</span>, <span class="t-id">cv</span>.<span class="t-prop">fisheye</span>.<span class="t-type">CALIB_RECOMPUTE_EXTRINSIC</span> <span class="t-op">|</span> <span class="t-id">cv</span>.<span class="t-prop">fisheye</span>.<span class="t-type">CALIB_FIX_SKEW</span>);
+
+  <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`${objectPoints.length} views, rms reprojection error ${rms.toFixed(3)} px`</span>);
+  <span class="t-id">std</span>.<span class="t-prop">writeFile</span> <span class="t-op">?</span> <span class="t-id">std</span>.<span class="t-fn">writeFile</span>(<span class="t-id">out</span>, <span class="t-str">''</span>) <span class="t-op">:</span> <span class="t-num">0</span>;
+
+  <span class="t-kw">const</span> <span class="t-id">f</span> <span class="t-op">=</span> <span class="t-id">std</span>.<span class="t-fn">open</span>(<span class="t-id">out</span>, <span class="t-str">'w'</span>);
+  <span class="t-id">f</span>.<span class="t-fn">puts</span>(<span class="t-type">JSON</span>.<span class="t-fn">stringify</span>({ <span class="t-type">K</span><span class="t-op">:</span> <span class="t-type">Array</span>.<span class="t-kw">from</span>(<span class="t-type">K</span>.<span class="t-prop">data64F</span>), <span class="t-type">D</span><span class="t-op">:</span> <span class="t-type">Array</span>.<span class="t-kw">from</span>(<span class="t-type">D</span>.<span class="t-prop">data64F</span>), <span class="t-id">size</span>, <span class="t-id">rms</span> }, <span class="t-atom">null</span>, <span class="t-num">2</span>) <span class="t-op">+</span> <span class="t-str">'\n'</span>);
+  <span class="t-id">f</span>.<span class="t-fn">close</span>();
+  <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">'wrote'</span>, <span class="t-id">out</span>);
+}
+
+<span class="t-cm">/* the maps for the whole image, built once */</span>
+<span class="t-kw">function</span> <span class="t-fn">buildMaps</span>(<span class="t-id">calib</span>, <span class="t-id">balance</span>) {
+  <span class="t-kw">const</span> <span class="t-type">R</span> <span class="t-op">=</span> <span class="t-id">cv</span>.<span class="t-fn">matFromArray</span>(<span class="t-num">3</span>, <span class="t-num">3</span>, <span class="t-id">cv</span>.<span class="t-type">CV_64F</span>, [<span class="t-num">1</span>, <span class="t-num">0</span>, <span class="t-num">0</span>, <span class="t-num">0</span>, <span class="t-num">1</span>, <span class="t-num">0</span>, <span class="t-num">0</span>, <span class="t-num">0</span>, <span class="t-num">1</span>]);
+  <span class="t-kw">const</span> <span class="t-type">Knew</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>(), <span class="t-id">map1</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>(), <span class="t-id">map2</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>();
+
+  <span class="t-id">cv</span>.<span class="t-prop">fisheye</span>.<span class="t-fn">estimateNewCameraMatrixForUndistortRectify</span>(<span class="t-id">calib</span>.<span class="t-type">K</span>, <span class="t-id">calib</span>.<span class="t-type">D</span>, <span class="t-id">calib</span>.<span class="t-prop">size</span>, <span class="t-type">R</span>, <span class="t-type">Knew</span>, <span class="t-id">balance</span>);
+  <span class="t-cm">/* CV_16SC2 maps remap faster than CV_32FC1 */</span>
+  <span class="t-id">cv</span>.<span class="t-prop">fisheye</span>.<span class="t-fn">initUndistortRectifyMap</span>(<span class="t-id">calib</span>.<span class="t-type">K</span>, <span class="t-id">calib</span>.<span class="t-type">D</span>, <span class="t-type">R</span>, <span class="t-type">Knew</span>, <span class="t-id">calib</span>.<span class="t-prop">size</span>, <span class="t-id">cv</span>.<span class="t-type">CV_16SC2</span>, <span class="t-id">map1</span>, <span class="t-id">map2</span>);
+  <span class="t-kw">return</span> { <span class="t-id">map1</span>, <span class="t-id">map2</span> };
+}
+
+<span class="t-kw">function</span> <span class="t-fn">openSource</span>(<span class="t-id">source</span>, <span class="t-id">size</span>) {
+  <span class="t-kw">if</span>(<span class="t-id">source</span> <span class="t-op">==</span> <span class="t-str">'raspicam'</span>) {
+    <span class="t-kw">if</span>(<span class="t-op">!</span><span class="t-id">cv</span>.<span class="t-type">RaspiCam</span>) <span class="t-kw">throw</span> <span class="t-kw">new</span> <span class="t-fn">Error</span>(<span class="t-str">'this build has no cv.RaspiCam (USE_LCCV)'</span>);
+
+    <span class="t-kw">const</span> <span class="t-id">cam</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">RaspiCam</span>();
+    <span class="t-id">cam</span>.<span class="t-prop">options</span>.<span class="t-prop">videoWidth</span> <span class="t-op">=</span> <span class="t-id">size</span>[<span class="t-num">0</span>];
+    <span class="t-id">cam</span>.<span class="t-prop">options</span>.<span class="t-prop">videoHeight</span> <span class="t-op">=</span> <span class="t-id">size</span>[<span class="t-num">1</span>];
+    <span class="t-id">cam</span>.<span class="t-fn">startVideo</span>();
+    <span class="t-kw">return</span> { <span class="t-id">read</span><span class="t-op">:</span> <span class="t-id">mat</span> <span class="t-op">=&gt;</span> (<span class="t-id">cam</span>.<span class="t-fn">getVideoFrame</span>(<span class="t-id">mat</span>, <span class="t-num">1000</span>), <span class="t-op">!</span><span class="t-id">mat</span>.<span class="t-fn">empty</span>()), <span class="t-id">close</span><span class="t-op">:</span> () <span class="t-op">=&gt;</span> <span class="t-id">cam</span>.<span class="t-fn">stopVideo</span>() };
+  }
+
+  <span class="t-kw">const</span> <span class="t-id">cap</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">VideoCapture</span>(<span class="t-op">/^</span>\<span class="t-id">d</span><span class="t-op">+</span>$<span class="t-op">/</span>.<span class="t-fn">test</span>(<span class="t-id">source</span>) <span class="t-op">?</span> <span class="t-op">+</span><span class="t-id">source</span> <span class="t-op">:</span> <span class="t-id">source</span>);
+  <span class="t-kw">if</span>(<span class="t-op">!</span><span class="t-id">cap</span>.<span class="t-fn">isOpened</span>()) <span class="t-kw">throw</span> <span class="t-kw">new</span> <span class="t-fn">Error</span>(<span class="t-str">'cannot open '</span> <span class="t-op">+</span> <span class="t-id">source</span>);
+  <span class="t-kw">return</span> { <span class="t-id">read</span><span class="t-op">:</span> <span class="t-id">mat</span> <span class="t-op">=&gt;</span> <span class="t-id">cap</span>.<span class="t-fn">read</span>(<span class="t-id">mat</span>), <span class="t-id">close</span><span class="t-op">:</span> () <span class="t-op">=&gt;</span> <span class="t-id">cap</span>.<span class="t-fn">release</span>() };
+}
+
+<span class="t-kw">function</span> <span class="t-fn">undistortLive</span>(<span class="t-id">calibFile</span>, <span class="t-id">source</span> <span class="t-op">=</span> <span class="t-str">'0'</span>, <span class="t-id">frames</span> <span class="t-op">=</span> <span class="t-str">'0'</span>, <span class="t-id">balance</span> <span class="t-op">=</span> <span class="t-str">'0.0'</span>) {
+  <span class="t-kw">const</span> <span class="t-id">calib</span> <span class="t-op">=</span> <span class="t-fn">loadCalibration</span>(<span class="t-id">calibFile</span>);
+  <span class="t-kw">const</span> { <span class="t-id">map1</span>, <span class="t-id">map2</span> } <span class="t-op">=</span> <span class="t-fn">buildMaps</span>(<span class="t-id">calib</span>, <span class="t-fn">Number</span>(<span class="t-id">balance</span>));
+  <span class="t-kw">const</span> <span class="t-id">src</span> <span class="t-op">=</span> <span class="t-fn">openSource</span>(<span class="t-id">source</span>, <span class="t-id">calib</span>.<span class="t-prop">size</span>);
+  <span class="t-kw">const</span> <span class="t-id">frame</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>(), <span class="t-id">out</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>();
+  <span class="t-kw">const</span> <span class="t-id">limit</span> <span class="t-op">=</span> <span class="t-fn">Number</span>(<span class="t-id">frames</span>);
+  <span class="t-kw">let</span> <span class="t-id">n</span> <span class="t-op">=</span> <span class="t-num">0</span>;
+  <span class="t-kw">const</span> <span class="t-id">t0</span> <span class="t-op">=</span> <span class="t-type">Date</span>.<span class="t-fn">now</span>();
+
+  <span class="t-kw">while</span>(<span class="t-id">src</span>.<span class="t-fn">read</span>(<span class="t-id">frame</span>)) {
+    <span class="t-id">cv</span>.<span class="t-fn">remap</span>(<span class="t-id">frame</span>, <span class="t-id">out</span>, <span class="t-id">map1</span>, <span class="t-id">map2</span>, <span class="t-id">cv</span>.<span class="t-type">INTER_LINEAR</span>, <span class="t-id">cv</span>.<span class="t-type">BORDER_CONSTANT</span>, <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Scalar</span>(<span class="t-num">0</span>, <span class="t-num">0</span>, <span class="t-num">0</span>, <span class="t-num">0</span>));
+    <span class="t-id">n</span><span class="t-op">++</span>;
+
+    <span class="t-kw">if</span>(<span class="t-id">limit</span> <span class="t-op">&gt;</span> <span class="t-num">0</span>) {
+      <span class="t-kw">if</span>(<span class="t-id">n</span> <span class="t-op">&gt;=</span> <span class="t-id">limit</span>) <span class="t-kw">break</span>;
+    } <span class="t-kw">else</span> {
+      <span class="t-id">cv</span>.<span class="t-fn">imshow</span>(<span class="t-str">'undistorted'</span>, <span class="t-id">out</span>);
+      <span class="t-kw">if</span>(<span class="t-id">cv</span>.<span class="t-fn">waitKey</span>(<span class="t-num">1</span>) <span class="t-op">==</span> <span class="t-num">27</span>) <span class="t-kw">break</span>;
+    }
+  }
+
+  <span class="t-id">src</span>.<span class="t-fn">close</span>();
+  <span class="t-kw">const</span> <span class="t-id">secs</span> <span class="t-op">=</span> (<span class="t-type">Date</span>.<span class="t-fn">now</span>() <span class="t-op">-</span> <span class="t-id">t0</span>) <span class="t-op">/</span> <span class="t-num">1000</span>;
+  <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`${n} frames in ${secs.toFixed(2)} s: ${(n / secs).toFixed(1)} fps (remap + capture)`</span>);
+}
+
+<span class="t-kw">function</span> <span class="t-fn">undistortImage</span>(<span class="t-id">calibFile</span>, <span class="t-id">input</span>, <span class="t-id">output</span>, <span class="t-id">balance</span> <span class="t-op">=</span> <span class="t-str">'0.0'</span>) {
+  <span class="t-kw">const</span> <span class="t-id">calib</span> <span class="t-op">=</span> <span class="t-fn">loadCalibration</span>(<span class="t-id">calibFile</span>);
+  <span class="t-kw">const</span> { <span class="t-id">map1</span>, <span class="t-id">map2</span> } <span class="t-op">=</span> <span class="t-fn">buildMaps</span>(<span class="t-id">calib</span>, <span class="t-fn">Number</span>(<span class="t-id">balance</span>));
+  <span class="t-kw">const</span> <span class="t-id">img</span> <span class="t-op">=</span> <span class="t-id">cv</span>.<span class="t-fn">imread</span>(<span class="t-id">input</span>), <span class="t-id">out</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>();
+
+  <span class="t-id">cv</span>.<span class="t-fn">remap</span>(<span class="t-id">img</span>, <span class="t-id">out</span>, <span class="t-id">map1</span>, <span class="t-id">map2</span>, <span class="t-id">cv</span>.<span class="t-type">INTER_LINEAR</span>, <span class="t-id">cv</span>.<span class="t-type">BORDER_CONSTANT</span>, <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Scalar</span>(<span class="t-num">0</span>, <span class="t-num">0</span>, <span class="t-num">0</span>, <span class="t-num">0</span>));
+  <span class="t-id">cv</span>.<span class="t-fn">imwrite</span>(<span class="t-id">output</span>, <span class="t-id">out</span>);
+}
+
+<span class="t-kw">switch</span>(<span class="t-id">mode</span>) {
+  <span class="t-kw">case</span> <span class="t-str">'calibrate'</span><span class="t-op">:</span> <span class="t-id">args</span>.<span class="t-prop">length</span> <span class="t-op">?</span> <span class="t-fn">calibrate</span>(...<span class="t-prop">args</span>) <span class="t-op">:</span> <span class="t-fn">usage</span>(); <span class="t-kw">break</span>;
+  <span class="t-kw">case</span> <span class="t-str">'undistort'</span><span class="t-op">:</span> <span class="t-id">args</span>.<span class="t-prop">length</span> <span class="t-op">?</span> <span class="t-fn">undistortLive</span>(...<span class="t-prop">args</span>) <span class="t-op">:</span> <span class="t-fn">usage</span>(); <span class="t-kw">break</span>;
+  <span class="t-kw">case</span> <span class="t-str">'image'</span><span class="t-op">:</span> <span class="t-id">args</span>.<span class="t-prop">length</span> <span class="t-op">&gt;=</span> <span class="t-num">3</span> <span class="t-op">?</span> <span class="t-fn">undistortImage</span>(...<span class="t-prop">args</span>) <span class="t-op">:</span> <span class="t-fn">usage</span>(); <span class="t-kw">break</span>;
+  <span class="t-kw">default</span><span class="t-op">:</span> <span class="t-fn">usage</span>();
+}</code></pre></div>
 <h2 id="neural-font-sr-espscx2js"><a class="anchor" href="#neural-font-sr-espscx2js" aria-hidden="true">#</a>neural-font-sr-ESPSCx2.js</h2>
 <p>Neural Font Super-Resolution (FSRCNN x2) via OpenCV 5 DNN &amp; ONNX</p>
 <p><a href="https://github.com/rsenn/qjs-opencv/blob/main/examples/neural-font-sr-ESPSCx2.js" target="_blank" rel="noopener">source on GitHub</a></p>
@@ -532,9 +708,12 @@
 <span class="t-cm">// and duplicate tiles by image similarity, and repacks the survivors into a</span>
 <span class="t-cm">// new (smaller) tileset image plus a JSON sidecar describing the mapping.</span>
 <span class="t-cm">//</span>
-<span class="t-cm">// Usage: qjs examples/tileset_grid.js &lt;tileset.png&gt; [outBasename]</span>
+<span class="t-cm">// Usage: qjsm examples/tileset_grid.js &lt;tileset.png&gt; [outBasename] [--tiles=CxR]</span>
+<span class="t-cm">// Options use the --name=value form, see --help.</span>
+<span class="t-kw">import</span> <span class="t-op">*</span> <span class="t-id">as</span> <span class="t-id">os</span> <span class="t-kw">from</span> <span class="t-str">'os'</span>;
 <span class="t-kw">import</span> <span class="t-op">*</span> <span class="t-id">as</span> <span class="t-id">std</span> <span class="t-kw">from</span> <span class="t-str">'std'</span>;
 <span class="t-kw">import</span> {
+  <span class="t-type">CommandLineParser</span>,
   <span class="t-type">Mat</span>,
   <span class="t-type">Rect</span>,
   <span class="t-type">CV_32S</span>,
@@ -542,14 +721,21 @@
   <span class="t-type">COLOR_BGRA2GRAY</span>,
   <span class="t-type">INTER_AREA</span>,
   <span class="t-type">IMREAD_UNCHANGED</span>,
+  <span class="t-type">THRESH_BINARY</span>,
+  <span class="t-type">THRESH_BINARY_INV</span>,
   <span class="t-id">absdiff</span>,
+  <span class="t-id">bitwise_and</span>,
+  <span class="t-id">bitwise_or</span>,
+  <span class="t-id">boundingRect</span>,
   <span class="t-id">cvtColor</span>,
   <span class="t-id">imread</span>,
   <span class="t-id">imwrite</span>,
   <span class="t-id">meanStdDev</span>,
+  <span class="t-id">countNonZero</span>,
   <span class="t-id">reduce</span>,
   <span class="t-id">resize</span>,
   <span class="t-id">split</span>,
+  <span class="t-id">threshold</span>,
 } <span class="t-kw">from</span> <span class="t-str">'opencv'</span>;
 
 <span class="t-kw">const</span> <span class="t-type">REDUCE_SUM</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-cm">// cv::REDUCE_SUM; not exposed as a named constant by this binding</span>
@@ -567,6 +753,12 @@
 <span class="t-cm">// downsampled thumbnails falls below this (0..255 scale).</span>
 <span class="t-kw">const</span> <span class="t-type">DUPLICATE_THRESHOLD</span> <span class="t-op">=</span> <span class="t-num">4.0</span>;
 <span class="t-kw">const</span> <span class="t-type">THUMB_SIZE</span> <span class="t-op">=</span> <span class="t-num">8</span>;
+
+<span class="t-cm">// --recenter: a pixel is padding when it is (near-)white, i.e. every colour</span>
+<span class="t-cm">// channel is above WHITE_THRESHOLD, or transparent, i.e. alpha is below</span>
+<span class="t-cm">// ALPHA_THRESHOLD.</span>
+<span class="t-kw">const</span> <span class="t-type">WHITE_THRESHOLD</span> <span class="t-op">=</span> <span class="t-num">244</span>;
+<span class="t-kw">const</span> <span class="t-type">ALPHA_THRESHOLD</span> <span class="t-op">=</span> <span class="t-num">16</span>;
 
 <span class="t-kw">function</span> <span class="t-fn">toGray</span>(<span class="t-id">mat</span>) {
   <span class="t-kw">const</span> <span class="t-id">gray</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Mat</span>();
@@ -591,8 +783,7 @@
   <span class="t-kw">const</span> <span class="t-id">sums</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Mat</span>();
   <span class="t-fn">reduce</span>(<span class="t-id">diff</span>, <span class="t-id">sums</span>, <span class="t-id">axis</span> <span class="t-op">===</span> <span class="t-str">'x'</span> <span class="t-op">?</span> <span class="t-num">0</span> <span class="t-op">:</span> <span class="t-num">1</span>, <span class="t-type">REDUCE_SUM</span>, <span class="t-type">CV_32S</span>);
 
-  <span class="t-kw">const</span> <span class="t-id">flat</span> <span class="t-op">=</span> <span class="t-id">axis</span> <span class="t-op">===</span> <span class="t-str">'x'</span> <span class="t-op">?</span> <span class="t-id">sums</span>.<span class="t-prop">array</span>[<span class="t-num">0</span>] <span class="t-op">:</span> <span class="t-id">sums</span>.<span class="t-prop">array</span>.<span class="t-fn">map</span>(<span class="t-id">row</span> <span class="t-op">=&gt;</span> <span class="t-id">row</span>[<span class="t-num">0</span>]);
-  <span class="t-kw">return</span> <span class="t-type">Array</span>.<span class="t-kw">from</span>(<span class="t-id">flat</span>).<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-id">n</span>);
+  <span class="t-kw">return</span> <span class="t-type">Array</span>.<span class="t-kw">from</span>(<span class="t-id">sums</span>.<span class="t-prop">data32S</span>).<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-id">n</span>);
 }
 
 <span class="t-cm">// Scores every (step, phase) pair by the average edge energy along the</span>
@@ -640,10 +831,33 @@
   <span class="t-kw">return</span> { <span class="t-id">size</span><span class="t-op">:</span> <span class="t-id">best</span>.<span class="t-prop">step</span>, <span class="t-id">offset</span><span class="t-op">:</span> (<span class="t-id">best</span>.<span class="t-prop">offset</span> <span class="t-op">+</span> <span class="t-num">1</span>) <span class="t-op">%</span> <span class="t-id">best</span>.<span class="t-prop">step</span> };
 }
 
-<span class="t-kw">function</span> <span class="t-fn">detectGrid</span>(<span class="t-id">source</span>) {
+<span class="t-cm">// Parses 'AxB' / 'A,B' / 'A' (= AxA) into [a, b], or returns undefined.</span>
+<span class="t-kw">function</span> <span class="t-fn">parsePair</span>(<span class="t-id">str</span>) {
+  <span class="t-kw">if</span>(<span class="t-op">!</span><span class="t-id">str</span>)
+    <span class="t-kw">return</span> <span class="t-atom">undefined</span>;
+  <span class="t-kw">const</span> <span class="t-id">m</span> <span class="t-op">=</span> <span class="t-op">/^</span>(\<span class="t-id">d</span><span class="t-op">+</span>)(<span class="t-op">?:</span>[<span class="t-id">x</span>,<span class="t-type">X</span><span class="t-op">*</span>](\<span class="t-id">d</span><span class="t-op">+</span>))<span class="t-op">?</span>$<span class="t-op">/</span>.<span class="t-fn">exec</span>(<span class="t-id">str</span>);
+  <span class="t-kw">if</span>(<span class="t-op">!</span><span class="t-id">m</span>)
+    <span class="t-kw">throw</span> <span class="t-kw">new</span> <span class="t-fn">Error</span>(<span class="t-str">`invalid value '${str}', expected AxB`</span>);
+  <span class="t-kw">return</span> [<span class="t-op">+</span><span class="t-id">m</span>[<span class="t-num">1</span>], <span class="t-op">+</span><span class="t-id">m</span>[<span class="t-num">2</span>] <span class="t-op">||</span> <span class="t-op">+</span><span class="t-id">m</span>[<span class="t-num">1</span>]];
+}
+
+<span class="t-cm">// hints: { tiles: [cols, rows], size: [w, h], offset: [x, y] }</span>
+<span class="t-kw">function</span> <span class="t-fn">detectGrid</span>(<span class="t-id">source</span>, <span class="t-id">hints</span> <span class="t-op">=</span> {}) {
+  <span class="t-kw">let</span> { <span class="t-id">tiles</span>, <span class="t-id">size</span>, <span class="t-id">offset</span> } <span class="t-op">=</span> <span class="t-id">hints</span>;
+
+  <span class="t-kw">if</span>(<span class="t-id">tiles</span> <span class="t-op">&amp;&amp;</span> <span class="t-op">!</span><span class="t-id">size</span>)
+    <span class="t-id">size</span> <span class="t-op">=</span> [<span class="t-type">Math</span>.<span class="t-fn">floor</span>(<span class="t-id">source</span>.<span class="t-prop">cols</span> <span class="t-op">/</span> <span class="t-id">tiles</span>[<span class="t-num">0</span>]), <span class="t-type">Math</span>.<span class="t-fn">floor</span>(<span class="t-id">source</span>.<span class="t-prop">rows</span> <span class="t-op">/</span> <span class="t-id">tiles</span>[<span class="t-num">1</span>])];
+
+  <span class="t-kw">if</span>(<span class="t-id">size</span>) {
+    <span class="t-kw">const</span> [<span class="t-id">tileWidth</span>, <span class="t-id">tileHeight</span>] <span class="t-op">=</span> <span class="t-id">size</span>;
+    <span class="t-kw">const</span> [<span class="t-id">offsetX</span>, <span class="t-id">offsetY</span>] <span class="t-op">=</span> <span class="t-id">offset</span> <span class="t-op">??</span> [<span class="t-num">0</span>, <span class="t-num">0</span>];
+    <span class="t-kw">return</span> { <span class="t-id">tileWidth</span>, <span class="t-id">tileHeight</span>, <span class="t-id">offsetX</span>, <span class="t-id">offsetY</span> };
+  }
+
   <span class="t-kw">const</span> <span class="t-id">gray</span> <span class="t-op">=</span> <span class="t-fn">toGray</span>(<span class="t-id">source</span>);
-  <span class="t-kw">const</span> { <span class="t-id">size</span><span class="t-op">:</span> <span class="t-id">tileWidth</span>, <span class="t-id">offset</span><span class="t-op">:</span> <span class="t-id">offsetX</span> } <span class="t-op">=</span> <span class="t-fn">findPeriod</span>(<span class="t-fn">edgeProfile</span>(<span class="t-id">gray</span>, <span class="t-str">'x'</span>), <span class="t-type">MIN_TILE</span>, <span class="t-type">MAX_TILE</span>);
-  <span class="t-kw">const</span> { <span class="t-id">size</span><span class="t-op">:</span> <span class="t-id">tileHeight</span>, <span class="t-id">offset</span><span class="t-op">:</span> <span class="t-id">offsetY</span> } <span class="t-op">=</span> <span class="t-fn">findPeriod</span>(<span class="t-fn">edgeProfile</span>(<span class="t-id">gray</span>, <span class="t-str">'y'</span>), <span class="t-type">MIN_TILE</span>, <span class="t-type">MAX_TILE</span>);
+  <span class="t-kw">const</span> { <span class="t-id">size</span><span class="t-op">:</span> <span class="t-id">tileWidth</span>, <span class="t-id">offset</span><span class="t-op">:</span> <span class="t-id">detX</span> } <span class="t-op">=</span> <span class="t-fn">findPeriod</span>(<span class="t-fn">edgeProfile</span>(<span class="t-id">gray</span>, <span class="t-str">'x'</span>), <span class="t-type">MIN_TILE</span>, <span class="t-type">MAX_TILE</span>);
+  <span class="t-kw">const</span> { <span class="t-id">size</span><span class="t-op">:</span> <span class="t-id">tileHeight</span>, <span class="t-id">offset</span><span class="t-op">:</span> <span class="t-id">detY</span> } <span class="t-op">=</span> <span class="t-fn">findPeriod</span>(<span class="t-fn">edgeProfile</span>(<span class="t-id">gray</span>, <span class="t-str">'y'</span>), <span class="t-type">MIN_TILE</span>, <span class="t-type">MAX_TILE</span>);
+  <span class="t-kw">const</span> [<span class="t-id">offsetX</span>, <span class="t-id">offsetY</span>] <span class="t-op">=</span> <span class="t-id">offset</span> <span class="t-op">??</span> [<span class="t-id">detX</span>, <span class="t-id">detY</span>];
 
   <span class="t-kw">return</span> { <span class="t-id">tileWidth</span>, <span class="t-id">tileHeight</span>, <span class="t-id">offsetX</span>, <span class="t-id">offsetY</span> };
 }
@@ -652,14 +866,14 @@
   <span class="t-kw">const</span> <span class="t-id">mean</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Mat</span>(),
     <span class="t-id">std</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Mat</span>();
   <span class="t-fn">meanStdDev</span>(<span class="t-id">mat</span>, <span class="t-id">mean</span>, <span class="t-id">std</span>);
-  <span class="t-kw">return</span> <span class="t-type">Math</span>.<span class="t-fn">max</span>(...<span class="t-prop">std</span>.<span class="t-prop">array</span>.<span class="t-fn">map</span>(<span class="t-id">row</span> <span class="t-op">=&gt;</span> <span class="t-id">row</span>[<span class="t-num">0</span>]));
+  <span class="t-kw">return</span> <span class="t-type">Math</span>.<span class="t-fn">max</span>(...<span class="t-prop">std</span>.<span class="t-prop">data64F</span>);
 }
 
 <span class="t-kw">function</span> <span class="t-fn">meanOf</span>(<span class="t-id">mat</span>) {
   <span class="t-kw">const</span> <span class="t-id">mean</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Mat</span>(),
     <span class="t-id">std</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Mat</span>();
   <span class="t-fn">meanStdDev</span>(<span class="t-id">mat</span>, <span class="t-id">mean</span>, <span class="t-id">std</span>);
-  <span class="t-kw">return</span> <span class="t-id">mean</span>.<span class="t-prop">array</span>[<span class="t-num">0</span>][<span class="t-num">0</span>];
+  <span class="t-kw">return</span> <span class="t-id">mean</span>.<span class="t-prop">data64F</span>[<span class="t-num">0</span>];
 }
 
 <span class="t-cm">// With an alpha channel, transparency is the only reliable "empty" signal —</span>
@@ -676,6 +890,44 @@
   <span class="t-kw">return</span> <span class="t-fn">stdDev</span>(<span class="t-id">tile</span>) <span class="t-op">&lt;</span> <span class="t-type">EMPTY_STDDEV_THRESHOLD</span>;
 }
 
+<span class="t-cm">// Crops the padding (white or transparent) off a tile and centres what is</span>
+<span class="t-cm">// left on a fresh canvas of the same size: white for opaque images,</span>
+<span class="t-cm">// transparent for ones with alpha. Returns the tile itself when it has no</span>
+<span class="t-cm">// content or already is centred.</span>
+<span class="t-kw">function</span> <span class="t-fn">recenter</span>(<span class="t-id">tile</span>) {
+  <span class="t-kw">const</span> <span class="t-id">channels</span> <span class="t-op">=</span> [];
+  <span class="t-fn">split</span>(<span class="t-id">tile</span>, <span class="t-id">channels</span>);
+  <span class="t-kw">const</span> <span class="t-id">hasAlpha</span> <span class="t-op">=</span> <span class="t-id">channels</span>.<span class="t-prop">length</span> <span class="t-op">===</span> <span class="t-num">4</span>;
+  <span class="t-kw">const</span> <span class="t-id">colour</span> <span class="t-op">=</span> <span class="t-id">hasAlpha</span> <span class="t-op">?</span> <span class="t-id">channels</span>.<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-num">3</span>) <span class="t-op">:</span> <span class="t-id">channels</span>;
+
+  <span class="t-cm">// content = any colour channel not white</span>
+  <span class="t-kw">const</span> <span class="t-id">content</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Mat</span>();
+  <span class="t-fn">threshold</span>(<span class="t-id">colour</span>[<span class="t-num">0</span>], <span class="t-id">content</span>, <span class="t-type">WHITE_THRESHOLD</span>, <span class="t-num">255</span>, <span class="t-type">THRESH_BINARY_INV</span>);
+  <span class="t-kw">for</span>(<span class="t-kw">const</span> <span class="t-id">ch</span> <span class="t-kw">of</span> <span class="t-id">colour</span>.<span class="t-fn">slice</span>(<span class="t-num">1</span>)) {
+    <span class="t-kw">const</span> <span class="t-id">m</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Mat</span>();
+    <span class="t-fn">threshold</span>(<span class="t-id">ch</span>, <span class="t-id">m</span>, <span class="t-type">WHITE_THRESHOLD</span>, <span class="t-num">255</span>, <span class="t-type">THRESH_BINARY_INV</span>);
+    <span class="t-fn">bitwise_or</span>(<span class="t-id">content</span>, <span class="t-id">m</span>, <span class="t-id">content</span>);
+  }
+  <span class="t-kw">if</span>(<span class="t-id">hasAlpha</span>) {
+    <span class="t-kw">const</span> <span class="t-id">opaque</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Mat</span>();
+    <span class="t-fn">threshold</span>(<span class="t-id">channels</span>[<span class="t-num">3</span>], <span class="t-id">opaque</span>, <span class="t-type">ALPHA_THRESHOLD</span> <span class="t-op">-</span> <span class="t-num">1</span>, <span class="t-num">255</span>, <span class="t-type">THRESH_BINARY</span>);
+    <span class="t-fn">bitwise_and</span>(<span class="t-id">content</span>, <span class="t-id">opaque</span>, <span class="t-id">content</span>);
+  }
+
+  <span class="t-kw">if</span>(<span class="t-fn">countNonZero</span>(<span class="t-id">content</span>) <span class="t-op">===</span> <span class="t-num">0</span>)
+    <span class="t-kw">return</span> <span class="t-id">tile</span>;
+
+  <span class="t-kw">const</span> <span class="t-id">box</span> <span class="t-op">=</span> <span class="t-fn">boundingRect</span>(<span class="t-id">content</span>);
+  <span class="t-kw">const</span> <span class="t-id">x</span> <span class="t-op">=</span> <span class="t-type">Math</span>.<span class="t-fn">floor</span>((<span class="t-id">tile</span>.<span class="t-prop">cols</span> <span class="t-op">-</span> <span class="t-id">box</span>.<span class="t-prop">width</span>) <span class="t-op">/</span> <span class="t-num">2</span>);
+  <span class="t-kw">const</span> <span class="t-id">y</span> <span class="t-op">=</span> <span class="t-type">Math</span>.<span class="t-fn">floor</span>((<span class="t-id">tile</span>.<span class="t-prop">rows</span> <span class="t-op">-</span> <span class="t-id">box</span>.<span class="t-prop">height</span>) <span class="t-op">/</span> <span class="t-num">2</span>);
+  <span class="t-kw">if</span>(<span class="t-id">x</span> <span class="t-op">===</span> <span class="t-id">box</span>.<span class="t-prop">x</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">y</span> <span class="t-op">===</span> <span class="t-id">box</span>.<span class="t-prop">y</span>)
+    <span class="t-kw">return</span> <span class="t-id">tile</span>;
+
+  <span class="t-kw">const</span> <span class="t-id">out</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Mat</span>(<span class="t-id">tile</span>.<span class="t-prop">rows</span>, <span class="t-id">tile</span>.<span class="t-prop">cols</span>, <span class="t-id">tile</span>.<span class="t-fn">type</span>(), <span class="t-id">hasAlpha</span> <span class="t-op">?</span> [<span class="t-num">255</span>, <span class="t-num">255</span>, <span class="t-num">255</span>, <span class="t-num">0</span>] <span class="t-op">:</span> [<span class="t-num">255</span>, <span class="t-num">255</span>, <span class="t-num">255</span>, <span class="t-num">255</span>]);
+  <span class="t-fn">tile</span>(<span class="t-kw">new</span> <span class="t-fn">Rect</span>(<span class="t-id">box</span>.<span class="t-prop">x</span>, <span class="t-id">box</span>.<span class="t-prop">y</span>, <span class="t-id">box</span>.<span class="t-prop">width</span>, <span class="t-id">box</span>.<span class="t-prop">height</span>)).<span class="t-fn">copyTo</span>(<span class="t-fn">out</span>(<span class="t-kw">new</span> <span class="t-fn">Rect</span>(<span class="t-id">x</span>, <span class="t-id">y</span>, <span class="t-id">box</span>.<span class="t-prop">width</span>, <span class="t-id">box</span>.<span class="t-prop">height</span>)));
+  <span class="t-kw">return</span> <span class="t-id">out</span>;
+}
+
 <span class="t-kw">function</span> <span class="t-fn">thumbnail</span>(<span class="t-id">tile</span>) {
   <span class="t-kw">const</span> <span class="t-id">gray</span> <span class="t-op">=</span> <span class="t-fn">toGray</span>(<span class="t-id">tile</span>);
   <span class="t-kw">const</span> <span class="t-id">thumb</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Mat</span>();
@@ -689,16 +941,72 @@
   <span class="t-kw">const</span> <span class="t-id">mean</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Mat</span>(),
     <span class="t-id">std</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Mat</span>();
   <span class="t-fn">meanStdDev</span>(<span class="t-id">diff</span>, <span class="t-id">mean</span>, <span class="t-id">std</span>);
-  <span class="t-kw">return</span> <span class="t-id">mean</span>.<span class="t-prop">array</span>[<span class="t-num">0</span>][<span class="t-num">0</span>] <span class="t-op">&lt;</span> <span class="t-type">DUPLICATE_THRESHOLD</span>;
+  <span class="t-kw">return</span> <span class="t-id">mean</span>.<span class="t-prop">data64F</span>[<span class="t-num">0</span>] <span class="t-op">&lt;</span> <span class="t-type">DUPLICATE_THRESHOLD</span>;
+}
+
+<span class="t-kw">const</span> <span class="t-type">KEYS</span> <span class="t-op">=</span> <span class="t-str">`{ help h usage ? | | print this message }
+  { @input | | tileset image }
+  { @output | | output basename (default: &lt;input&gt;.packed) }
+  { tiles | | tile count as COLSxROWS, e.g. 5x5 }
+  { size | | tile size in pixels as WxH, e.g. 32x32 }
+  { split | | also save every non-empty tile as its own image, &lt;input&gt;.&lt;row&gt;-&lt;col&gt;.&lt;ext&gt; }
+  { outdir | | write all output files into DIR (created if missing) }
+  { recenter | | crop white/transparent padding off each tile and centre the content }
+  { offset | | grid origin in pixels as X,Y (default: 0,0 with --tiles/--size, else detected) }`</span>;
+
+<span class="t-cm">// Creates dir and any missing parents; throws if one can't be made.</span>
+<span class="t-kw">function</span> <span class="t-fn">mkdirs</span>(<span class="t-id">dir</span>) {
+  <span class="t-kw">let</span> <span class="t-id">path</span> <span class="t-op">=</span> <span class="t-id">dir</span>.<span class="t-fn">startsWith</span>(<span class="t-str">'/'</span>) <span class="t-op">?</span> <span class="t-str">'/'</span> <span class="t-op">:</span> <span class="t-str">''</span>;
+  <span class="t-kw">for</span>(<span class="t-kw">const</span> <span class="t-id">part</span> <span class="t-kw">of</span> <span class="t-id">dir</span>.<span class="t-fn">split</span>(<span class="t-str">'/'</span>).<span class="t-fn">filter</span>(<span class="t-type">Boolean</span>)) {
+    <span class="t-id">path</span> <span class="t-op">+=</span> <span class="t-id">part</span> <span class="t-op">+</span> <span class="t-str">'/'</span>;
+    <span class="t-kw">const</span> [<span class="t-id">st</span>] <span class="t-op">=</span> <span class="t-id">os</span>.<span class="t-fn">stat</span>(<span class="t-id">path</span>);
+    <span class="t-kw">if</span>(<span class="t-id">st</span> <span class="t-op">&amp;&amp;</span> (<span class="t-id">st</span>.<span class="t-prop">mode</span> <span class="t-op">&amp;</span> <span class="t-id">os</span>.<span class="t-type">S_IFMT</span>) <span class="t-op">===</span> <span class="t-id">os</span>.<span class="t-type">S_IFDIR</span>)
+      <span class="t-kw">continue</span>;
+    <span class="t-kw">const</span> <span class="t-id">err</span> <span class="t-op">=</span> <span class="t-id">os</span>.<span class="t-fn">mkdir</span>(<span class="t-id">path</span>, 0o777);
+    <span class="t-kw">if</span>(<span class="t-id">err</span> <span class="t-op">&lt;</span> <span class="t-num">0</span>)
+      <span class="t-kw">throw</span> <span class="t-kw">new</span> <span class="t-fn">Error</span>(<span class="t-str">`cannot create directory '${path}' (errno ${-err})`</span>);
+  }
 }
 
 <span class="t-kw">function</span> <span class="t-fn">main</span>(...<span class="t-prop">args</span>) {
-  <span class="t-kw">const</span> <span class="t-id">filename</span> <span class="t-op">=</span> <span class="t-id">args</span>[<span class="t-num">0</span>];
+  <span class="t-kw">const</span> <span class="t-id">parser</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">CommandLineParser</span>([<span class="t-str">'tileset_grid'</span>, ...<span class="t-prop">args</span>], <span class="t-type">KEYS</span>);
+  <span class="t-id">parser</span>.<span class="t-fn">about</span>(<span class="t-str">'tileset_grid: cut a tileset into tiles, drop empty/duplicate ones, repack\nusage: tileset_grid &lt;tileset.png&gt; [outBasename] [--tiles=CxR] [--size=WxH] [--offset=X,Y] [--split] [--outdir=DIR] [--recenter]'</span>);
+
+  <span class="t-kw">if</span>(<span class="t-id">parser</span>.<span class="t-fn">has</span>(<span class="t-str">'help'</span>)) {
+    <span class="t-id">parser</span>.<span class="t-fn">printMessage</span>();
+    <span class="t-kw">return</span> <span class="t-num">0</span>;
+  }
+
+  <span class="t-kw">const</span> <span class="t-id">filename</span> <span class="t-op">=</span> <span class="t-id">parser</span>.<span class="t-kw">get</span>(<span class="t-str">'@input'</span>);
   <span class="t-kw">if</span>(<span class="t-op">!</span><span class="t-id">filename</span>) {
-    <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">'usage: qjs examples/tileset_grid.js &lt;tileset.png&gt; [outBasename]'</span>);
+    <span class="t-id">parser</span>.<span class="t-fn">printMessage</span>();
     <span class="t-kw">return</span> <span class="t-num">1</span>;
   }
-  <span class="t-kw">const</span> <span class="t-id">outBase</span> <span class="t-op">=</span> <span class="t-id">args</span>[<span class="t-num">1</span>] <span class="t-op">??</span> <span class="t-id">filename</span>.<span class="t-fn">replace</span>(<span class="t-op">/</span>\.[<span class="t-op">^</span>.]<span class="t-op">+</span>$<span class="t-op">/</span>, <span class="t-str">''</span>) <span class="t-op">+</span> <span class="t-str">'.packed'</span>;
+
+  <span class="t-kw">let</span> <span class="t-id">hints</span>;
+  <span class="t-kw">try</span> {
+    <span class="t-id">hints</span> <span class="t-op">=</span> { <span class="t-id">tiles</span><span class="t-op">:</span> <span class="t-fn">parsePair</span>(<span class="t-id">parser</span>.<span class="t-kw">get</span>(<span class="t-str">'tiles'</span>)), <span class="t-id">size</span><span class="t-op">:</span> <span class="t-fn">parsePair</span>(<span class="t-id">parser</span>.<span class="t-kw">get</span>(<span class="t-str">'size'</span>)), <span class="t-id">offset</span><span class="t-op">:</span> <span class="t-fn">parsePair</span>(<span class="t-id">parser</span>.<span class="t-kw">get</span>(<span class="t-str">'offset'</span>)) };
+  } <span class="t-kw">catch</span>(<span class="t-id">e</span>) {
+    <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">'error:'</span>, <span class="t-id">e</span>.<span class="t-prop">message</span>);
+    <span class="t-kw">return</span> <span class="t-num">1</span>;
+  }
+
+  <span class="t-kw">let</span> <span class="t-id">outBase</span> <span class="t-op">=</span> <span class="t-id">parser</span>.<span class="t-kw">get</span>(<span class="t-str">'@output'</span>) <span class="t-op">||</span> <span class="t-id">filename</span>.<span class="t-fn">replace</span>(<span class="t-op">/</span>\.[<span class="t-op">^</span>.]<span class="t-op">+</span>$<span class="t-op">/</span>, <span class="t-str">''</span>) <span class="t-op">+</span> <span class="t-str">'.packed'</span>;
+  <span class="t-kw">let</span> <span class="t-id">tileBase</span> <span class="t-op">=</span> <span class="t-id">filename</span>;
+  <span class="t-kw">const</span> <span class="t-id">outDir</span> <span class="t-op">=</span> <span class="t-id">parser</span>.<span class="t-kw">get</span>(<span class="t-str">'outdir'</span>);
+
+  <span class="t-kw">if</span>(<span class="t-id">outDir</span>) {
+    <span class="t-kw">try</span> {
+      <span class="t-fn">mkdirs</span>(<span class="t-id">outDir</span>);
+    } <span class="t-kw">catch</span>(<span class="t-id">e</span>) {
+      <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">'error:'</span>, <span class="t-id">e</span>.<span class="t-prop">message</span>);
+      <span class="t-kw">return</span> <span class="t-num">1</span>;
+    }
+    <span class="t-kw">const</span> <span class="t-id">dir</span> <span class="t-op">=</span> <span class="t-id">outDir</span>.<span class="t-fn">replace</span>(<span class="t-op">/</span>\<span class="t-op">/+</span>$<span class="t-op">/</span>, <span class="t-str">''</span>) <span class="t-op">||</span> <span class="t-str">'/'</span>;
+    <span class="t-kw">const</span> <span class="t-id">inDir</span> <span class="t-op">=</span> <span class="t-id">p</span> <span class="t-op">=&gt;</span> <span class="t-str">`${dir}${dir.endsWith('/') ? '' : '/'}${p.replace(/^.*\//, '')}`</span>;
+    <span class="t-id">outBase</span> <span class="t-op">=</span> <span class="t-fn">inDir</span>(<span class="t-id">outBase</span>);
+    <span class="t-id">tileBase</span> <span class="t-op">=</span> <span class="t-fn">inDir</span>(<span class="t-id">filename</span>);
+  }
 
   <span class="t-kw">const</span> <span class="t-id">source</span> <span class="t-op">=</span> <span class="t-fn">imread</span>(<span class="t-id">filename</span>, <span class="t-type">IMREAD_UNCHANGED</span>);
   <span class="t-kw">if</span>(<span class="t-id">source</span>.<span class="t-fn">empty</span>()) {
@@ -706,24 +1014,37 @@
     <span class="t-kw">return</span> <span class="t-num">1</span>;
   }
 
-  <span class="t-kw">const</span> { <span class="t-id">tileWidth</span>, <span class="t-id">tileHeight</span>, <span class="t-id">offsetX</span>, <span class="t-id">offsetY</span> } <span class="t-op">=</span> <span class="t-fn">detectGrid</span>(<span class="t-id">source</span>);
+  <span class="t-kw">const</span> { <span class="t-id">tileWidth</span>, <span class="t-id">tileHeight</span>, <span class="t-id">offsetX</span>, <span class="t-id">offsetY</span> } <span class="t-op">=</span> <span class="t-fn">detectGrid</span>(<span class="t-id">source</span>, <span class="t-id">hints</span>);
   <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">'detected grid:'</span>, { <span class="t-id">tileWidth</span>, <span class="t-id">tileHeight</span>, <span class="t-id">offsetX</span>, <span class="t-id">offsetY</span> });
 
   <span class="t-kw">const</span> <span class="t-id">cols</span> <span class="t-op">=</span> <span class="t-type">Math</span>.<span class="t-fn">floor</span>((<span class="t-id">source</span>.<span class="t-prop">cols</span> <span class="t-op">-</span> <span class="t-id">offsetX</span>) <span class="t-op">/</span> <span class="t-id">tileWidth</span>);
   <span class="t-kw">const</span> <span class="t-id">rows</span> <span class="t-op">=</span> <span class="t-type">Math</span>.<span class="t-fn">floor</span>((<span class="t-id">source</span>.<span class="t-prop">rows</span> <span class="t-op">-</span> <span class="t-id">offsetY</span>) <span class="t-op">/</span> <span class="t-id">tileHeight</span>);
   <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">'grid dimensions:'</span>, { <span class="t-id">cols</span>, <span class="t-id">rows</span>, <span class="t-id">tileCount</span><span class="t-op">:</span> <span class="t-id">cols</span> <span class="t-op">*</span> <span class="t-id">rows</span> });
 
+  <span class="t-kw">const</span> <span class="t-id">split</span> <span class="t-op">=</span> <span class="t-id">parser</span>.<span class="t-fn">has</span>(<span class="t-str">'split'</span>);
+  <span class="t-kw">const</span> <span class="t-id">recenter_</span> <span class="t-op">=</span> <span class="t-id">parser</span>.<span class="t-fn">has</span>(<span class="t-str">'recenter'</span>);
+  <span class="t-kw">let</span> <span class="t-id">saved</span> <span class="t-op">=</span> <span class="t-num">0</span>;
   <span class="t-kw">const</span> <span class="t-id">unique</span> <span class="t-op">=</span> []; <span class="t-cm">// { thumb, mat, outX, outY }</span>
   <span class="t-kw">const</span> <span class="t-id">tiles</span> <span class="t-op">=</span> []; <span class="t-cm">// metadata for every source cell</span>
 
   <span class="t-kw">for</span>(<span class="t-kw">let</span> <span class="t-id">gy</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-id">gy</span> <span class="t-op">&lt;</span> <span class="t-id">rows</span>; <span class="t-id">gy</span><span class="t-op">++</span>) {
     <span class="t-kw">for</span>(<span class="t-kw">let</span> <span class="t-id">gx</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-id">gx</span> <span class="t-op">&lt;</span> <span class="t-id">cols</span>; <span class="t-id">gx</span><span class="t-op">++</span>) {
       <span class="t-kw">const</span> <span class="t-id">rect</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Rect</span>(<span class="t-id">offsetX</span> <span class="t-op">+</span> <span class="t-id">gx</span> <span class="t-op">*</span> <span class="t-id">tileWidth</span>, <span class="t-id">offsetY</span> <span class="t-op">+</span> <span class="t-id">gy</span> <span class="t-op">*</span> <span class="t-id">tileHeight</span>, <span class="t-id">tileWidth</span>, <span class="t-id">tileHeight</span>);
-      <span class="t-kw">const</span> <span class="t-id">tile</span> <span class="t-op">=</span> <span class="t-fn">source</span>(<span class="t-id">rect</span>);
+      <span class="t-kw">let</span> <span class="t-id">tile</span> <span class="t-op">=</span> <span class="t-fn">source</span>(<span class="t-id">rect</span>);
 
       <span class="t-kw">if</span>(<span class="t-fn">isEmptyTile</span>(<span class="t-id">tile</span>)) {
         <span class="t-id">tiles</span>.<span class="t-fn">push</span>({ <span class="t-id">col</span><span class="t-op">:</span> <span class="t-id">gx</span>, <span class="t-id">row</span><span class="t-op">:</span> <span class="t-id">gy</span>, <span class="t-id">x</span><span class="t-op">:</span> <span class="t-id">rect</span>.<span class="t-prop">x</span>, <span class="t-id">y</span><span class="t-op">:</span> <span class="t-id">rect</span>.<span class="t-prop">y</span>, <span class="t-id">empty</span><span class="t-op">:</span> <span class="t-atom">true</span> });
         <span class="t-kw">continue</span>;
+      }
+
+      <span class="t-kw">if</span>(<span class="t-id">recenter_</span>)
+        <span class="t-id">tile</span> <span class="t-op">=</span> <span class="t-fn">recenter</span>(<span class="t-id">tile</span>);
+
+      <span class="t-kw">if</span>(<span class="t-id">split</span>) {
+        <span class="t-kw">const</span> <span class="t-id">m</span> <span class="t-op">=</span> <span class="t-op">/^</span>(.<span class="t-op">*?</span>)(\.[<span class="t-op">^</span>.<span class="t-op">/</span>]<span class="t-op">+</span>)<span class="t-op">?</span>$<span class="t-op">/</span>.<span class="t-fn">exec</span>(<span class="t-id">tileBase</span>);
+        <span class="t-kw">const</span> <span class="t-id">pad</span> <span class="t-op">=</span> <span class="t-id">n</span> <span class="t-op">=&gt;</span> <span class="t-fn">String</span>(<span class="t-id">n</span>).<span class="t-fn">padStart</span>(<span class="t-fn">String</span>(<span class="t-type">Math</span>.<span class="t-fn">max</span>(<span class="t-id">rows</span>, <span class="t-id">cols</span>) <span class="t-op">-</span> <span class="t-num">1</span>).<span class="t-prop">length</span>, <span class="t-str">'0'</span>);
+        <span class="t-fn">imwrite</span>(<span class="t-str">`${m[1]}.${pad(gy)}-${pad(gx)}${m[2] ?? '.png'}`</span>, <span class="t-id">tile</span>);
+        <span class="t-id">saved</span><span class="t-op">++</span>;
       }
 
       <span class="t-kw">const</span> <span class="t-id">thumb</span> <span class="t-op">=</span> <span class="t-fn">thumbnail</span>(<span class="t-id">tile</span>);
@@ -739,6 +1060,8 @@
     }
   }
 
+  <span class="t-kw">if</span>(<span class="t-id">split</span>)
+    <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">'saved'</span>, <span class="t-id">saved</span>, <span class="t-str">'single tiles as'</span>, <span class="t-id">tileBase</span>.<span class="t-fn">replace</span>(<span class="t-op">/</span>(\.[<span class="t-op">^</span>.<span class="t-op">/</span>]<span class="t-op">+</span>)<span class="t-op">?</span>$<span class="t-op">/</span>, <span class="t-str">'.&lt;row&gt;-&lt;col&gt;$1'</span>));
   <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">'unique tiles:'</span>, <span class="t-id">unique</span>.<span class="t-prop">length</span>, <span class="t-str">'/'</span>, <span class="t-id">cols</span> <span class="t-op">*</span> <span class="t-id">rows</span>);
 
   <span class="t-kw">const</span> <span class="t-id">packCols</span> <span class="t-op">=</span> <span class="t-type">Math</span>.<span class="t-fn">ceil</span>(<span class="t-type">Math</span>.<span class="t-fn">sqrt</span>(<span class="t-id">unique</span>.<span class="t-prop">length</span> <span class="t-op">||</span> <span class="t-num">1</span>));
@@ -780,13 +1103,19 @@
 
 <span class="t-fn">main</span>(...<span class="t-prop">scriptArgs</span>.<span class="t-fn">slice</span>(<span class="t-num">1</span>));</code></pre></div></article>
 </main>
-<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#edge_detection_dexinedjs">edge_detection_dexined.js</a></li><li class="lvl2"><a href="#neural-font-sr-espscx2js">neural-font-sr-ESPSCx2.js</a></li><li class="lvl2"><a href="#qwen25_inferencejs">qwen25_inference.js</a></li><li class="lvl2"><a href="#skywatch_contrail_detectjs">skywatch_contrail_detect.js</a></li><li class="lvl2"><a href="#skywatch_contrail_infer_dnnjs">skywatch_contrail_infer_dnn.js</a></li><li class="lvl2"><a href="#tileset_gridjs">tileset_grid.js</a></li></ul></nav>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#edge_detection_dexinedjs">edge_detection_dexined.js</a></li><li class="lvl2"><a href="#fisheye-undistortjs">fisheye-undistort.js</a></li><li class="lvl2"><a href="#neural-font-sr-espscx2js">neural-font-sr-ESPSCx2.js</a></li><li class="lvl2"><a href="#qwen25_inferencejs">qwen25_inference.js</a></li><li class="lvl2"><a href="#skywatch_contrail_detectjs">skywatch_contrail_detect.js</a></li><li class="lvl2"><a href="#skywatch_contrail_infer_dnnjs">skywatch_contrail_infer_dnn.js</a></li><li class="lvl2"><a href="#tileset_gridjs">tileset_grid.js</a></li></ul></nav>
 </div>
 <footer class="sitefoot">
   <p>qjs-opencv — MIT. Built from the repo's own markdown by
      <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
 </footer>
 <script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
 document.querySelector('.themetoggle').addEventListener('click', function () {
   var d = document.documentElement;
   var dark = d.dataset.theme ? d.dataset.theme === 'dark'

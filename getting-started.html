@@ -13,6 +13,18 @@
 <body class="has-sidebar" data-site="qjs-opencv" data-root="">
 <header class="topbar">
   <a class="brand" href="index.html"><span class="mark">{ }</span> <span class="brand-name">qjs-opencv</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../qjs-opencv/index.html" aria-current="true"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-ort/index.html"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+    </ul>
+  </details>
   <nav class="topnav">
     <a href="getting-started.html">Get started</a>
     <a href="docs/algorithms.html">Docs</a>
@@ -47,6 +59,7 @@
 <div class="codeblock" data-lang="bash"><pre><code class="language-bash">. ./<span class="t-id">cfg.sh</span>
 <span class="t-id">prefix</span>=/<span class="t-id">usr</span>/<span class="t-kw">local</span> <span class="t-id">TYPE</span>=<span class="t-id">Release</span> <span class="t-id">cfg</span> <span class="t-op">-DOpenCV_DIR</span>=/<span class="t-id">opt</span>/<span class="t-id">opencv-4.7.0-x86_64</span>/<span class="t-id">lib</span>/<span class="t-id">cmake</span>/<span class="t-id">opencv4</span>
 <span class="t-id">make</span> <span class="t-op">-C</span> <span class="t-id">build</span>/<span class="t-id">x86_64-linux-gnu</span> <span class="t-op">-j</span>$(<span class="t-id">nproc</span>)</code></pre></div>
+<p>How QuickJS is found or built (installed, parent tree, built on the fly): <code>doc/building.md</code>.</p>
 <p>Builds against OpenCV 4.2.0+ (NONFREE modules needed for <code>LineSegmentDetector</code>), against vanilla QuickJS or the <a href="https://github.com/rsenn/quickjs" target="_blank" rel="noopener">rsenn/quickjs</a> fork with C module search paths. Cross-compiles to aarch64, x86_64-w64-mingw32, and wasm32 (emscripten/clang) via <code>cfg.sh</code> toolchain functions (<code>cfg-clang</code>, <code>cfg-mingw64</code>, <code>cfg-wasm</code>, <code>cfg-aarch64</code>, <code>cfg-musl*</code>, <code>cfg-android*</code>). See <code>CLAUDE.md</code> for the full option/flavor matrix.</p>
 <h2 id="what-works"><a class="anchor" href="#what-works" aria-hidden="true">#</a>What works</h2>
 <p>Confirmed by both the C++ source under <code>js_*.cpp</code> and by what's actually exercised in <code>tests/*.js</code>.</p>
@@ -91,6 +104,12 @@
      <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
 </footer>
 <script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
 document.querySelector('.themetoggle').addEventListener('click', function () {
   var d = document.documentElement;
   var dark = d.dataset.theme ? d.dataset.theme === 'dark'
