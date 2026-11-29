@@ -8,6 +8,9 @@
 #          termux         Termux, aarch64 bionic, native: run it ON the phone
 #          pi-cross       the Pi, cross build on the workstation (clang + lld + ~/sysroots/pi)
 #          termux-cross   Termux, cross build on the workstation (NDK + ~/sysroots/termux/usr)
+#          android        for inclusion into an Android NDK app: plain NDK toolchain, no Termux
+#                         sysroot, bundled 3rdparty libs, static libraries, OpenCV's SDK layout
+#                         (<prefix>/sdk/native/{jni,libs,3rdparty}, OpenCV_DIR=<prefix>/sdk/native/jni)
 #          mingw64        Windows x86_64: inside an MSYS2 shell a native build (dependencies
 #                         with pacman), on Linux a cross build with x86_64-w64-mingw32-{gcc,g++}-posix
 #                         (dependencies into the sysroot with msys2-get.sh)
@@ -43,6 +46,9 @@
 #   CMAKE_ARGS     extra cmake options, e.g. CMAKE_ARGS='-DWITH_ONNX=ON -DORT_INSTALL_DIR=...'
 #   ORT_VERSION    ONNX Runtime version, all targets (default 1.32.0), see fetch_onnxruntime
 #   OPENCV_DOWNLOAD_PATH  where OpenCV looks for downloads (default <sourcedir>/.cache)
+#   ANDROID_ABI    android: arm64-v8a (default), armeabi-v7a, x86_64, x86
+#   ANDROID_STL    android: c++_shared (default) or c++_static; the app must use the same
+#   SHARED         android: ON builds shared libraries (libopencv_*.so for jniLibs), default OFF (static)
 #   NDK            default /mnt/data/opt/android-ndk-r27c; /opt/android-ndk-r27c works too
 #   MINGW_SYSROOT  mingw cross: default /usr/<triple>/sys-root/mingw, else /usr/<triple>
 #   MSYS2_GET      mingw cross: msys2-get.sh (default: in PATH, else ~/Sources/Scripts/sh/msys2-get.sh)
@@ -82,6 +88,7 @@ bo_ort_target() {
   host:x86_64) ort_name=onnxruntime-linux-x64-$ort_ver ort_rt=linux-x64 ;;
   host:aarch64 | pi:*) ort_name=onnxruntime-linux-aarch64-$ort_ver ort_rt=linux-arm64 ;;
   termux:*) ort_name=onnxruntime-android-arm64-$ort_ver ort_rt=android ort_aar=1 ;;
+  android:aarch64) ort_name=onnxruntime-android-arm64-$ort_ver ort_rt=android ort_aar=1 ;;
   mingw:x86_64) ort_name=onnxruntime-win-x64-$ort_ver ort_rt=win-x64 ort_aar=1 ;;
   *) ort_name= ;;
   esac
@@ -270,11 +277,11 @@ bo_setup_target() {
   case $target in
   mingw64 | x86_64-w64-mingw32) target=mingw64 ;;
   mingw32 | i686-w64-mingw32) target=mingw32 ;;
-  host | pi | termux | pi-cross | termux-cross) ;;
-  *) bo_log "unknown target '$target' (host pi termux pi-cross termux-cross mingw64 mingw32)"; return 1 ;;
+  host | pi | termux | pi-cross | termux-cross | android) ;;
+  *) bo_log "unknown target '$target' (host pi termux pi-cross termux-cross android mingw64 mingw32)"; return 1 ;;
   esac
   native=true
-  case $target in *-cross) native=false ;; esac
+  case $target in *-cross | android) native=false ;; esac
   # mingw: native only inside an MSYS2 shell (pacman), else a cross build on Linux
   case $target in mingw*) case $(uname -s) in MINGW* | MSYS* | CYGWIN*) ;; *) native=false ;; esac ;; esac
   base=${target%-cross}
@@ -311,6 +318,20 @@ bo_setup_target() {
     if $native; then
       [ "$(uname -m)" = aarch64 ] || { bo_log "target pi runs on the Pi (aarch64), use pi-cross here"; return 1; }
     fi
+    ;;
+  android)
+    : ${ANDROID_ABI:=arm64-v8a}
+    case $ANDROID_ABI in
+    arm64-v8a) arch=aarch64 ;;
+    armeabi-v7a) arch=armv7 ;;
+    x86_64 | x86) arch=$ANDROID_ABI ;;
+    *) bo_log "unknown ANDROID_ABI '$ANDROID_ABI' (arm64-v8a armeabi-v7a x86_64 x86)"; return 1 ;;
+    esac
+    osname=-android
+    : ${PROFILE:=min}
+    : ${SHARED:=OFF}
+    [ "$PROFILE" = min ] || { bo_log "target android needs PROFILE=min"; return 1; }
+    : ${prefix:=/opt/opencv-$ver-android-$ANDROID_ABI}
     ;;
   termux)
     arch=aarch64
@@ -350,6 +371,7 @@ bo_setup_target() {
     case $base in
     pi) bo_setup_pi_cross ;;
     termux) bo_setup_termux_cross ;;
+    android) bo_setup_android ;;
     mingw) bo_setup_mingw ;;
     esac || return 1
   fi
@@ -396,6 +418,25 @@ EOF
   cross_flags="--target=$PI_TARGET --sysroot=$PI_SYSROOT -fuse-ld=lld"
   # OpenCV ignores pkg-config when cross compiling unless told; the wrapper points it at the sysroot
   target_args=(-DCMAKE_TOOLCHAIN_FILE:FILEPATH=$TOOLCHAIN -DOPENCV_ENABLE_PKG_CONFIG=ON)
+}
+
+# Android NDK app: the NDK's own toolchain file and nothing else. OpenCV keeps its SDK layout on
+# Android (sdk/native/jni/OpenCVConfig.cmake, sdk/native/libs/<abi>, sdk/native/3rdparty/libs/<abi>),
+# which is what an app's CMakeLists.txt expects: -DOpenCV_DIR=<prefix>/sdk/native/jni, find_package(OpenCV).
+# The 3rdparty libraries (zlib, png, jpeg, ...) are built from the bundled sources.
+bo_setup_android() {
+  : ${NDK:=/mnt/data/opt/android-ndk-r27c}
+  : ${ANDROID_PLATFORM:=android-24}
+  : ${ANDROID_STL:=c++_shared}
+  TOOLCHAIN=$NDK/build/cmake/android.toolchain.cmake
+  [ -e "$TOOLCHAIN" ] || { bo_log "no $TOOLCHAIN (set NDK)"; return 1; }
+  PKG_CONFIG=
+  cross_cxx=
+  cross_flags=
+  target_args=(
+    -DCMAKE_TOOLCHAIN_FILE:FILEPATH=$TOOLCHAIN -DANDROID_ABI=$ANDROID_ABI -DANDROID_PLATFORM=$ANDROID_PLATFORM
+    -DANDROID_STL=$ANDROID_STL -DOPENCV_ENABLE_PKG_CONFIG=OFF
+  )
 }
 
 # cfg-termux of c-utils/cfg.sh: the NDK toolchain file plus the Termux packages' headers and libs.
@@ -647,6 +688,17 @@ bo_profile_args() {
     echo -DBUILD_JAVA=OFF -DBUILD_opencv_java=OFF -DBUILD_opencv_java_bindings_generator=OFF
     echo -DBUILD_opencv_js=OFF -DBUILD_opencv_apps=OFF -DBUILD_opencv_world=OFF
   fi
+  # Android NDK app: nothing from a sysroot (no Eigen/FreeType/FFmpeg/GStreamer), no Java/Android
+  # projects, no MediaNDK/NDK camera (libmediandk exports AMEDIAFORMAT_KEY_* from API 28 only,
+  # use ANDROID_PLATFORM=android-28 to get them back). The bundled 3rdparty libs are used (the
+  # Android default), ONNX Runtime only for arm64-v8a, see bo_ort_target
+  if [ "$base" = android ]; then
+    echo -DWITH_{EIGEN,FREETYPE,FFMPEG,GSTREAMER,GTK,QT,TBB,TESSERACT,AVIF,CUDA}=OFF
+    echo -DWITH_ANDROID_MEDIANDK=OFF -DWITH_ANDROID_NATIVE_CAMERA=OFF
+    echo -DBUILD_ANDROID_PROJECTS=OFF -DBUILD_ANDROID_EXAMPLES=OFF -DBUILD_ANDROID_SERVICE=OFF
+    echo -DBUILD_opencv_objc=OFF -DBUILD_opencv_objc_bindings_generator=OFF
+    echo -DBUILD_opencv_js_bindings_generator=OFF
+  fi
   # ONNX Runtime for cv::dnn ENGINE_ORT (MobileSAM), all targets that have a package
   bo_ort_args
 }
@@ -680,7 +732,7 @@ configure_opencv() {
     -DCMAKE_BUILD_TYPE="$TYPE"
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
     ${prefix:+-DCMAKE_INSTALL_PREFIX="$prefix"}
-    -DBUILD_SHARED_LIBS=ON
+    -DBUILD_SHARED_LIBS=${SHARED:-ON}
     -DENABLE_CCACHE=$(command -v ccache >/dev/null && echo ON || echo OFF)
     ${PKG_CONFIG:+-DPKG_CONFIG_EXECUTABLE="$PKG_CONFIG"}
     ${EXTRA_MODULES:+-DOPENCV_EXTRA_MODULES_PATH="$EXTRA_MODULES"}
@@ -813,6 +865,7 @@ bo_where() {
 # copy the staged tree to the device
 bo_deploy() {
   $native && { bo_log "deploy is for the cross targets"; return 1; }
+  [ "$base" = android ] && { bo_log "no deploy for android: the app takes $stage_prefix/sdk/native/jni as OpenCV_DIR"; return 1; }
   [ "$base" = mingw ] && { bo_log "no deploy for mingw: copy $stage_prefix to the Windows machine"; return 1; }
   [ -d "$stage_prefix" ] || { bo_log "nothing staged at $stage_prefix (step install)"; return 1; }
   case $base in
@@ -835,6 +888,7 @@ bo_deploy() {
 # a tiny program built with the cross compiler, copied to the device and run there
 bo_smoke() {
   $native && { bo_log "smoke is for the cross targets"; return 1; }
+  [ "$base" = android ] && { bo_log "no smoke for android: link it into the app"; return 1; }
   [ "$base" = mingw ] && { bo_smoke_mingw; return; }
   [ -d "$stage_prefix/lib" ] || { bo_log "nothing staged at $stage_prefix"; return 1; }
   inc=$(ls -d "$stage_prefix"/include/opencv* | head -n1)
