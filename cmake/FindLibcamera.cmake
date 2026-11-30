@@ -97,6 +97,13 @@ macro(find_libcamera)
       string(REPLACE ";" ":" _lc_path "${_lc_pc_dirs}")
       set(ENV{PKG_CONFIG_PATH} "${_lc_path}")
       set(ENV{PKG_CONFIG_LIBDIR} "${_lc_path}")
+      # a cross toolchain's PKG_CONFIG_EXECUTABLE is a wrapper that pins PKG_CONFIG_LIBDIR to the sysroot and drops
+      # PKG_CONFIG_PATH, so a prefix outside the sysroot (the libcamera we built) is never seen: ask the plain tool
+      set(_lc_pkgcfg_old "${PKG_CONFIG_EXECUTABLE}")
+      find_program(_lc_plain_pkgconfig NAMES pkg-config pkgconf)
+      if(_lc_plain_pkgconfig)
+        set(PKG_CONFIG_EXECUTABLE "${_lc_plain_pkgconfig}")
+      endif(_lc_plain_pkgconfig)
     endif(_lc_pc_dirs)
 
     if(PKG_CONFIG_FOUND AND (_lc_pc_dirs OR NOT _lc_prefix_hint))
@@ -124,7 +131,7 @@ macro(find_libcamera)
       set(_lc_libs)
       foreach(_lc_name camera camera-base)
         find_library(_lc_lib_${_lc_name} NAMES ${_lc_name}
-                     HINTS "${_lc_libdir}" NO_DEFAULT_PATH)
+                     HINTS "${_lc_libdir}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
         if(NOT _lc_lib_${_lc_name})
           find_library(_lc_lib_${_lc_name} NAMES ${_lc_name})
         endif(NOT _lc_lib_${_lc_name})
@@ -136,7 +143,7 @@ macro(find_libcamera)
       # beside itself, but meson install strips every rpath, so libcamera.so
       # alone cannot find it at run time. Linking it too puts it in the
       # consumer's NEEDED list, where the consumer's own RUNPATH applies.
-      find_library(_lc_lib_pisp NAMES pisp HINTS "${_lc_libdir}" NO_DEFAULT_PATH)
+      find_library(_lc_lib_pisp NAMES pisp HINTS "${_lc_libdir}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
       # --no-as-needed: no symbol of it is used directly, the linker would drop it.
       if(_lc_lib_pisp)
         list(APPEND _lc_libs -Wl,--no-as-needed "${_lc_lib_pisp}" -Wl,--as-needed)
@@ -194,6 +201,7 @@ macro(find_libcamera)
     endif(LIBCAMERA_PC_FOUND)
 
     if(_lc_pc_dirs)
+      set(PKG_CONFIG_EXECUTABLE "${_lc_pkgcfg_old}")
       set(ENV{PKG_CONFIG_PATH} "${_lc_env_old}")
       set(ENV{PKG_CONFIG_LIBDIR} "${_lc_libdir_old}")
     endif(_lc_pc_dirs)
