@@ -134,6 +134,55 @@ macro(_libcamera_cross_file)
     set(_lc_sysroot_args "'--sysroot=${CMAKE_SYSROOT}'")
     set(_lc_pc_dirs "'${CMAKE_SYSROOT}/usr/lib/pkgconfig', '${CMAKE_SYSROOT}/usr/lib/${CMAKE_LIBRARY_ARCHITECTURE}/pkgconfig', '${CMAKE_SYSROOT}/usr/share/pkgconfig'")
   endif(CMAKE_SYSROOT)
+  # a clang cross toolchain names the target through CMAKE_<LANG>_COMPILER_TARGET and CMake adds --target itself;
+  # meson calls the compiler directly, so the target and the toolchain's own flags (--gcc-install-dir, -fuse-ld)
+  # are repeated here, or the probes link host objects against the target sysroot
+  set(_lc_cc "")
+  set(_lc_cxx "")
+  set(_lc_ld "")
+  if(CMAKE_C_COMPILER_TARGET)
+    list(APPEND _lc_cc "'--target=${CMAKE_C_COMPILER_TARGET}'")
+  endif()
+  if(CMAKE_CXX_COMPILER_TARGET)
+    list(APPEND _lc_cxx "'--target=${CMAKE_CXX_COMPILER_TARGET}'")
+  endif()
+  separate_arguments(_lc_fl NATIVE_COMMAND "${CMAKE_C_FLAGS_INIT} ${CMAKE_C_FLAGS}")
+  foreach(_lc_f ${_lc_fl})
+    list(APPEND _lc_cc "'${_lc_f}'")
+  endforeach()
+  separate_arguments(_lc_fl NATIVE_COMMAND "${CMAKE_CXX_FLAGS_INIT} ${CMAKE_CXX_FLAGS}")
+  foreach(_lc_f ${_lc_fl})
+    list(APPEND _lc_cxx "'${_lc_f}'")
+  endforeach()
+  separate_arguments(_lc_fl NATIVE_COMMAND "${CMAKE_SHARED_LINKER_FLAGS_INIT}")
+  foreach(_lc_f ${_lc_fl})
+    list(APPEND _lc_ld "'${_lc_f}'")
+  endforeach()
+  # only the toolchain's own flags: the project's -std, -D and -W flags must not reach the dependency's build
+  list(FILTER _lc_cc INCLUDE REGEX "^'(--|-m|-fuse-ld)")
+  list(FILTER _lc_cxx INCLUDE REGEX "^'(--|-m|-fuse-ld)")
+  list(FILTER _lc_ld INCLUDE REGEX "^'(--|-m|-fuse-ld)")
+  list(REMOVE_DUPLICATES _lc_cc)
+  list(REMOVE_DUPLICATES _lc_cxx)
+  list(REMOVE_DUPLICATES _lc_ld)
+  set(_lc_c_args ${_lc_cc} ${_lc_sysroot_args})
+  set(_lc_cxx_args ${_lc_cxx} ${_lc_sysroot_args})
+  set(_lc_c_link ${_lc_cc} ${_lc_ld} ${_lc_sysroot_args})
+  set(_lc_cxx_link ${_lc_cxx} ${_lc_ld} ${_lc_sysroot_args})
+  list(JOIN _lc_c_args ", " _lc_c_args)
+  list(JOIN _lc_cxx_args ", " _lc_cxx_args)
+  list(JOIN _lc_c_link ", " _lc_c_link)
+  list(JOIN _lc_cxx_link ", " _lc_cxx_link)
+  # pkg_config_path only adds to the host's search dirs (a host yaml-0.1.pc, x86_64, was picked); pkg_config_libdir
+  # replaces them, and sys_root makes meson set PKG_CONFIG_SYSROOT_DIR so -I/-L paths land inside the sysroot
+  set(_lc_props "")
+  if(CMAKE_SYSROOT)
+    set(_lc_props "
+[properties]
+sys_root = '${CMAKE_SYSROOT}'
+pkg_config_libdir = [${_lc_pc_dirs}]
+")
+  endif()
   set(LIBCAMERA_CROSS_FILE "${CMAKE_BINARY_DIR}/libcamera-cross.ini")
   file(
     WRITE "${LIBCAMERA_CROSS_FILE}"
@@ -143,12 +192,12 @@ cpp = '${CMAKE_CXX_COMPILER}'
 pkg-config = '${LIBCAMERA_PKG_CONFIG}'
 
 [built-in options]
-c_args = [${_lc_sysroot_args}]
-cpp_args = [${_lc_sysroot_args}]
-c_link_args = [${_lc_sysroot_args}]
-cpp_link_args = [${_lc_sysroot_args}]
+c_args = [${_lc_c_args}]
+cpp_args = [${_lc_cxx_args}]
+c_link_args = [${_lc_c_link}]
+cpp_link_args = [${_lc_cxx_link}]
 pkg_config_path = [${_lc_pc_dirs}]
-
+${_lc_props}
 [host_machine]
 system = 'linux'
 cpu_family = '${_lc_family}'

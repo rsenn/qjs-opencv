@@ -509,7 +509,17 @@ set(CMAKE_CXX11_EXTENSION_COMPILE_OPTION "${CXX_STANDARD_FLAG}" CACHE STRING ""
 if(USE_LCCV)
   set(BUILD_SHARED_LIBS OFF)
   set(LCCV_NO_INSTALL TRUE CACHE BOOL "Don't install liblccv")
+  # LCCV runs pkg_check_modules(libcamera); a cross toolchain's pkg-config wrapper only sees the sysroot, so a libcamera
+  # built outside it needs the plain tool for this one call
+  set(_lccv_pkgcfg_old "${PKG_CONFIG_EXECUTABLE}")
+  if(LIBCAMERA_PKGCONFIG_DIR)
+    find_program(_lccv_plain_pkgconfig NAMES pkg-config pkgconf)
+    if(_lccv_plain_pkgconfig)
+      set(PKG_CONFIG_EXECUTABLE "${_lccv_plain_pkgconfig}")
+    endif(_lccv_plain_pkgconfig)
+  endif(LIBCAMERA_PKGCONFIG_DIR)
   add_subdirectory(LCCV)
+  set(PKG_CONFIG_EXECUTABLE "${_lccv_pkgcfg_old}")
   include_directories(LCCV/include)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC -fvisibility=hidden")
   set(LCCV_LIBRARIES "${CMAKE_CURRENT_BINARY_DIR}/LCCV/liblccv.a"
