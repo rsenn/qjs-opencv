@@ -7,6 +7,8 @@
 #          pi             Raspberry Pi 4, aarch64 glibc, native: run it ON the Pi
 #          termux         Termux, aarch64 bionic, native: run it ON the phone
 #          pi-cross       the Pi, cross build on the workstation (clang + lld + ~/sysroots/pi)
+#          bullseye       x86_64 glibc 2.31 (Debian 11), cross build on the workstation (clang + lld +
+#                         /opt/debian-bullseye sysroot, its GCC 10 libstdc++): binaries that run on old distros
 #          termux-cross   Termux, cross build on the workstation (NDK + ~/sysroots/termux/usr)
 #          android        for inclusion into an Android NDK app: plain NDK toolchain, no Termux
 #                         sysroot, bundled 3rdparty libs, static libraries, OpenCV's SDK layout
@@ -27,10 +29,10 @@
 # build_opencv can still be sourced and used on their own (. ./build-opencv.sh).
 #
 # Environment (all optional):
-#   version        tag to clone when sourcedir does not exist yet (default 4.13.0)
+#   version        tag to clone when sourcedir does not exist yet (default 5.1.0)
 #   sourcedir      OpenCV checkout. Never modified when it exists (no checkout, no pull).
-#                  Default: ~/Sources/opencv on the host when present, else a clone of
-#                  $version next to the work dir. opencv_contrib: ${sourcedir}_contrib.
+#                  Default: ../opencv-$version (cloned there when missing), so a build is
+#                  always $version (5.1.0) unless sourcedir or version says otherwise. opencv_contrib: ${sourcedir}_contrib.
 #   PROFILE        full: the reference build (~/Sources/opencv/cfg.sh: GTK, FFmpeg, GStreamer,
 #                  CUDA when found, all modules); min: only the modules qjs-opencv links, no
 #                  tests/docs/java/python/CUDA. Default full for 'host', min for the rest.
@@ -58,6 +60,7 @@
 #                  with the patches (default ~/Sources/js-engines/mingw-w64-opencv/PKGBUILD)
 #   MINGW_PATCHES  mingw: patches to try (default: the ones of the PKGBUILD that make sense without
 #                  Python/VTK); only those that apply cleanly to the checkout are used; none = off
+#   BULLSEYE_SYSROOT  bullseye: default /opt/debian-bullseye (needs usr/lib/gcc/x86_64-linux-gnu/<n>)
 #   PI_SYSROOT, TERMUX_SYSROOT, NDK, ANDROID_PLATFORM, PI_HOST, TERMUX_HOST, PI_DEPLOY
 
 # Note: to change options of an existing build dir delete its CMakeCache.txt, do not sed-edit it
@@ -67,7 +70,7 @@
 # networks (404) and has no Android package, so the NuGet package microsoft.ml.onnxruntime is repacked
 # into the tgz OpenCV's DOWNLOAD_ONNXRUNTIME expects (top dir = name without .tgz, with include/ lib/).
 # target -> (file in the nupkg, cache name):
-#   host x86_64   runtimes/linux-x64/native/*.so          onnxruntime-linux-x64-<ver>.tgz
+#   host x86_64, bullseye   runtimes/linux-x64/native/*.so          onnxruntime-linux-x64-<ver>.tgz
 #   host aarch64  runtimes/linux-arm64/native/*.so        onnxruntime-linux-aarch64-<ver>.tgz
 #   pi, pi-cross  runtimes/linux-arm64/native/*.so        onnxruntime-linux-aarch64-<ver>.tgz
 #   mingw64       runtimes/win-x64/native/onnxruntime.{dll,lib}   onnxruntime-win-x64-<ver>.tgz
@@ -85,7 +88,7 @@ bo_ort_target() {
   ort_dl=${OPENCV_DOWNLOAD_PATH:-$(cd "$sourcedir" && pwd)/.cache}/onnxruntime
   ort_aar=
   case $base:$arch in
-  host:x86_64) ort_name=onnxruntime-linux-x64-$ort_ver ort_rt=linux-x64 ;;
+  host:x86_64 | bullseye:x86_64) ort_name=onnxruntime-linux-x64-$ort_ver ort_rt=linux-x64 ;;
   host:aarch64 | pi:*) ort_name=onnxruntime-linux-aarch64-$ort_ver ort_rt=linux-arm64 ;;
   termux:*) ort_name=onnxruntime-android-arm64-$ort_ver ort_rt=android ort_aar=1 ;;
   android:aarch64) ort_name=onnxruntime-android-arm64-$ort_ver ort_rt=android ort_aar=1 ;;
@@ -149,7 +152,7 @@ fetch_onnxruntime() {
 
 download_opencv() {
   : ${sourcedir=opencv}
-  : ${version=4.13.0}
+  : ${version=5.1.0}
 
   if [ -d "${sourcedir}" -a '!' -d "${sourcedir}/modules" ]; then
     rm -rf "${sourcedir}/modules"
@@ -277,11 +280,11 @@ bo_setup_target() {
   case $target in
   mingw64 | x86_64-w64-mingw32) target=mingw64 ;;
   mingw32 | i686-w64-mingw32) target=mingw32 ;;
-  host | pi | termux | pi-cross | termux-cross | android) ;;
-  *) bo_log "unknown target '$target' (host pi termux pi-cross termux-cross android mingw64 mingw32)"; return 1 ;;
+  host | bullseye | pi | termux | pi-cross | termux-cross | android) ;;
+  *) bo_log "unknown target '$target' (host bullseye pi termux pi-cross termux-cross android mingw64 mingw32)"; return 1 ;;
   esac
   native=true
-  case $target in *-cross | android) native=false ;; esac
+  case $target in *-cross | android | bullseye) native=false ;; esac
   # mingw: native only inside an MSYS2 shell (pacman), else a cross build on Linux
   case $target in mingw*) case $(uname -s) in MINGW* | MSYS* | CYGWIN*) ;; *) native=false ;; esac ;; esac
   base=${target%-cross}
@@ -289,12 +292,10 @@ bo_setup_target() {
 
   # sources
   if [ -z "$sourcedir" ]; then
-    if [ "$base" = host ] && [ -d "$HOME/Sources/opencv/modules" ]; then
-      sourcedir=$HOME/Sources/opencv
-    elif [ "$base" = pi ] && $native; then
-      sourcedir=$HOME/ci-work/opencv-${version:-4.13.0}
+    if [ "$base" = pi ] && $native; then
+      sourcedir=$HOME/ci-work/opencv-${version:-5.1.0}
     else
-      sourcedir=$PWD/../opencv-${version:-4.13.0}
+      sourcedir=$PWD/../opencv-${version:-5.1.0}
     fi
   fi
   download_opencv || return 1
@@ -308,6 +309,13 @@ bo_setup_target() {
     osname=
     : ${PROFILE:=full}
     : ${prefix:=/opt/opencv-$ver-$arch}
+    ;;
+  bullseye)
+    arch=x86_64
+    osname=-bullseye
+    # the sysroot has no GTK, GStreamer, TBB, Eigen: min (FFmpeg, V4L, FreeType, ORT are used when found)
+    : ${PROFILE:=min}
+    : ${prefix:=/opt/opencv-$ver-$arch-bullseye}
     ;;
   pi)
     arch=aarch64
@@ -369,6 +377,7 @@ bo_setup_target() {
     mkdir -p "$builddir"
     bd=$(cd "$builddir" && pwd)
     case $base in
+    bullseye) bo_setup_bullseye ;;
     pi) bo_setup_pi_cross ;;
     termux) bo_setup_termux_cross ;;
     android) bo_setup_android ;;
@@ -376,6 +385,54 @@ bo_setup_target() {
     esac || return 1
   fi
   return 0
+}
+
+# x86_64 against an old glibc: clang + lld with --sysroot; --gcc-install-dir names the sysroot's GCC
+# (libstdc++ headers, crtbegin, libgcc), clang does not find it by itself there
+bo_setup_bullseye() {
+  : ${BULLSEYE_SYSROOT:=/opt/debian-bullseye}
+  S=$BULLSEYE_SYSROOT
+  T=x86_64-linux-gnu
+  gccdir=$(ls -d "$S"/usr/lib/gcc/$T/[0-9]* 2>/dev/null | sort -V | tail -n1)
+  [ -n "$gccdir" ] && [ -d "$S/usr/lib/$T" ] || { bo_log "no bullseye sysroot at $S (usr/lib/gcc/$T/<n> missing)"; return 1; }
+  command -v clang >/dev/null && command -v ld.lld >/dev/null || { bo_log "needs clang and lld"; return 1; }
+  bo_log "sysroot $S, gcc ${gccdir##*/}"
+  cat >"$bd/bullseye-toolchain.cmake" <<EOF
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR x86_64)
+set(CMAKE_SYSROOT $S)
+set(CMAKE_C_COMPILER clang)
+set(CMAKE_CXX_COMPILER clang++)
+set(CMAKE_ASM_COMPILER clang)
+set(CMAKE_C_COMPILER_TARGET $T)
+set(CMAKE_CXX_COMPILER_TARGET $T)
+set(CMAKE_ASM_COMPILER_TARGET $T)
+set(CMAKE_C_FLAGS_INIT "--gcc-install-dir=$gccdir")
+set(CMAKE_CXX_FLAGS_INIT "--gcc-install-dir=$gccdir")
+set(CMAKE_ASM_FLAGS_INIT "--gcc-install-dir=$gccdir")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld")
+set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld")
+set(CMAKE_MODULE_LINKER_FLAGS_INIT "-fuse-ld=lld")
+set(CMAKE_FIND_ROOT_PATH $S)
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+EOF
+  cat >"$bd/bullseye-pkg-config" <<EOF
+#!/bin/sh
+PKG_CONFIG_SYSROOT_DIR=$S
+PKG_CONFIG_LIBDIR=$S/usr/lib/$T/pkgconfig:$S/usr/lib/pkgconfig:$S/usr/share/pkgconfig
+unset PKG_CONFIG_PATH
+export PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_LIBDIR
+exec pkg-config "\$@"
+EOF
+  chmod +x "$bd/bullseye-pkg-config"
+  TOOLCHAIN=$bd/bullseye-toolchain.cmake
+  PKG_CONFIG=$bd/bullseye-pkg-config
+  cross_cxx=clang++
+  cross_flags="--target=$T --sysroot=$S --gcc-install-dir=$gccdir -fuse-ld=lld"
+  target_args=(-DCMAKE_TOOLCHAIN_FILE:FILEPATH=$TOOLCHAIN -DOPENCV_ENABLE_PKG_CONFIG=ON)
 }
 
 # cfg-aarch64 of c-utils/cfg.sh: clang + lld with --target and --sysroot, no cross gcc needed
@@ -674,6 +731,26 @@ bo_profile_args() {
     echo -DWITH_AVIF=OFF
     $native || echo -DBUILD_OPENJPEG=ON
   fi
+  # bullseye: binaries meant for hosts with a newer glibc AND other library versions (Ubuntu/Mint 22.04,
+  # 24.04, ...), so nothing from the sysroot that OpenCV can build itself: the sonames of libtiff, libwebp,
+  # OpenEXR, TBB, FFmpeg differ between those releases. OPENCV_FORCE_3RDPARTY_BUILD builds zlib, PNG, JPEG,
+  # TIFF, WebP, OpenJPEG, OpenEXR, ITT from the bundled sources (static, inside libopencv_*); no TBB
+  # (pthreads backend). What stays a system library has a stable soname: GTK 3 and its glib/cairo/pango
+  # chain, FreeType/HarfBuzz, libstdc++/libc. FFmpeg cannot be built by OpenCV (libavcodec.so.58 here,
+  # .so.60 on Ubuntu 24.04): off, FFMPEG=1 opts in and then libav* must be shipped next to OpenCV
+  if [ "$base" = bullseye ]; then
+    echo -DOPENCV_FORCE_3RDPARTY_BUILD=ON -DBUILD_{ZLIB,PNG,JPEG,TIFF,WEBP,OPENJPEG,OPENEXR,ITT}=ON
+    echo -DWITH_{TBB,AVIF,GSTREAMER,OPENGL,VA,VA_INTEL,GPHOTO2,TESSERACT,QT}=OFF
+    echo -DWITH_{GTK,V4L}=ON -DWITH_GTK_2_X=OFF -DWITH_FFMPEG=$([ -n "$FFMPEG" ] && echo ON || echo OFF)
+    [ -e "$BULLSEYE_SYSROOT/usr/lib/x86_64-linux-gnu/pkgconfig/gtk+-3.0.pc" ] ||
+      bo_log "WARNING: no gtk+-3.0.pc in $BULLSEYE_SYSROOT: highgui gets no window backend (chroot apt-get install libgtk-3-dev)"
+    # the bundled libjpeg-turbo assembles its SIMD code with NASM >= 2.10 (see mingw below)
+    nv=$(nasm -v 2>/dev/null | sed -n 's/^NASM version \([0-9][0-9.]*\).*/\1/p')
+    if [ -z "$nv" ] || [ "$(printf '2.10\n%s\n' "$nv" | sort -V | head -n1)" != 2.10 ]; then
+      bo_log "nasm ${nv:-not found}: too old, libjpeg-turbo SIMD off"
+      echo -DENABLE_LIBJPEG_TURBO_SIMD=OFF
+    fi
+  fi
   # Windows: no V4L/GTK/GStreamer/VA/gphoto2/TBB, no FFmpeg (videoio uses MSMF/DSHOW), no
   # Python/Java/apps (host tools, or they need the Windows ones)
   if [ "$base" = mingw ]; then
@@ -868,6 +945,7 @@ bo_where() {
 bo_deploy() {
   $native && { bo_log "deploy is for the cross targets"; return 1; }
   [ "$base" = android ] && { bo_log "no deploy for android: the app takes $stage_prefix/sdk/native/jni as OpenCV_DIR"; return 1; }
+  [ "$base" = bullseye ] && { bo_log "no deploy for bullseye: package $stage_prefix"; return 1; }
   [ "$base" = mingw ] && { bo_log "no deploy for mingw: copy $stage_prefix to the Windows machine"; return 1; }
   [ -d "$stage_prefix" ] || { bo_log "nothing staged at $stage_prefix (step install)"; return 1; }
   case $base in
@@ -903,6 +981,10 @@ EOF
     -L"$stage_prefix/lib" -lopencv_core -Wl,-rpath-link,"$stage_prefix/lib" || return 1
   file "$builddir/version-$target" | cut -c1-150
   case $base in
+  bullseye)
+    # runs here: the host's glibc is newer than the one built against
+    LD_LIBRARY_PATH=$stage_prefix/lib "$builddir/version-$target"
+    ;;
   pi)
     : ${PI_HOST:=pi@192.168.178.63}
     : ${PI_DEPLOY:=ci-work/deploy/opencv-$ver-aarch64}
