@@ -7,7 +7,7 @@ Ubuntu/Mint hosts. Every target builds OpenCV 5.1.0 by default.
 
 ## Acceptance checks
 - `build-opencv.sh -n bullseye` prints a cmake command with the sysroot toolchain, bundled 3rdparty libs and 5.1.0 sources — manual `#dry-run`
-- A bullseye configure, build, install and smoke run succeeds and the staged libs need only GTK-chain, libc and libstdc++ system libraries — manual `#full-build`
+- A bullseye configure, build, install and smoke run succeeds and the staged libs need only GTK-chain, FreeType, HarfBuzz, libc and libstdc++ system libraries — manual `#full-build`
 
 ## Approach
 New `bullseye` target modeled on `pi-cross`: clang + lld, `--sysroot` and
