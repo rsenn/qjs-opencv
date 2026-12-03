@@ -925,7 +925,18 @@ bo_install() {
   fi
   [ "${PIPESTATUS[0]}" = 0 ] || return 1
   [ "$base" = mingw ] && [ -z "$NORUNTIME" ] && bo_mingw_runtime
+  bo_ort_soname
   return 0
+}
+
+# OpenCV installs ONNX Runtime as plain libonnxruntime.so, but libopencv_dnn is linked against its SONAME
+# (libonnxruntime.so.1): without a symlink under that name the loader reports it "not found"
+bo_ort_soname() {
+  l=$stage_prefix/lib/libonnxruntime.so
+  [ -f "$l" ] && [ ! -L "$l" ] || return 0
+  sn=$(readelf -d "$l" 2>/dev/null | sed -n 's/.*SONAME.*\[\(.*\)\]/\1/p')
+  [ -n "$sn" ] && [ "$sn" != libonnxruntime.so ] && [ ! -e "$stage_prefix/lib/$sn" ] || return 0
+  ln -s libonnxruntime.so "$stage_prefix/lib/$sn" && bo_log "lib/$sn -> libonnxruntime.so (SONAME)"
 }
 
 # where the result is and what to give qjs-opencv
