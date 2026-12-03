@@ -42,7 +42,8 @@
 #   CMAKE          cmake to use (default: newest of cmake and /opt/cmake-*/bin/cmake)
 #   prefix         install prefix on the device (see 'where')
 #   STAGE          DESTDIR of a cross install (default /opt/opencv-<ver>-aarch64[-termux]-stage)
-#   builddir       default ./build/opencv-<ver>-<target>
+#   builddir       default ./build/opencv-<ver>-<target>, or <sourcedir>/build/opencv-<ver>-<target>
+#                  when sourcedir is given
 #   FORCE=1        install/deploy into a prefix that already exists
 #   TARGETS        build only these cmake targets (e.g. "opencv_core opencv_imgproc")
 #   CMAKE_ARGS     extra cmake options, e.g. CMAKE_ARGS='-DWITH_ONNX=ON -DORT_INSTALL_DIR=...'
@@ -290,7 +291,8 @@ bo_setup_target() {
   base=${target%-cross}
   case $base in mingw*) base=mingw ;; esac
 
-  # sources
+  # sources; a sourcedir given by the caller also hosts the build dir (see builddir below)
+  [ -n "$sourcedir" ] && sourcedir_given=1
   if [ -z "$sourcedir" ]; then
     if [ "$base" = pi ] && $native; then
       sourcedir=$HOME/ci-work/opencv-${version:-5.1.0}
@@ -364,7 +366,7 @@ bo_setup_target() {
     ;;
   esac
   : ${STAGE:=/opt/opencv-$ver-$arch$osname-stage}
-  : ${builddir:=$PWD/build/opencv-$ver-$target}
+  if [ -n "$sourcedir_given" ]; then : ${builddir:=$sourcedir/build/opencv-$ver-$target}; else : ${builddir:=$PWD/build/opencv-$ver-$target}; fi
   : ${TYPE:=Release}
 
   target_args=()

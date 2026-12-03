@@ -22,6 +22,7 @@ PNG, JPEG, zlib come from OpenCV's sources. Default `version` is 5.1.0.
 - The host target no longer prefers ~/Sources/opencv, so the default is always ../opencv-$version.
 - Install with prefix=/opt/opencv-5.1.0-x86_64 and STAGE=/opt/debian-bullseye, not a sysroot path as prefix.
 - ONNX Runtime ships as libonnxruntime.so with SONAME .so.1; bo_install adds the symlink so libopencv_dnn resolves it.
+- A sourcedir given by the caller also hosts the default build dir: <sourcedir>/build/opencv-<ver>-<target> (the person asked).
 
 ## Tasks
 ### Build
@@ -29,6 +30,7 @@ PNG, JPEG, zlib come from OpenCV's sources. Default `version` is 5.1.0.
 - [x] Bundled 3rdparty profile for bullseye `#bundled-libs`
 - [x] Default version 5.1.0 for all targets `#default-510`
 - [x] Commit and push e2a8ff5 `#commit`
+- [x] Default build dir under a given sourcedir (uncommitted) `#builddir-under-source`
 ### Test
 - [x] Dry run of host and bullseye `#dry-run-task`
 - [x] Full bullseye configure, build, install, smoke `#full-build-task`
