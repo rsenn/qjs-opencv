@@ -654,7 +654,7 @@ bo_mingw_patch() {
   [ -n "$DRYRUN" ] && { bo_log "patches that would be applied on a copy:$ok"; return 0; }
   bo_log "copying the sources to $builddir/src and applying:$ok"
   mkdir -p "$builddir/src" || return 1
-  rsync -a --delete --exclude .git --exclude .cache "$sourcedir/" "$builddir/src/opencv/" || return 1
+  rsync -a --delete --exclude .git --exclude .cache --exclude /build "$sourcedir/" "$builddir/src/opencv/" || return 1
   [ -d "${sourcedir}_contrib" ] && { rsync -a --delete --exclude .git "${sourcedir}_contrib/" "$builddir/src/opencv_contrib/" || return 1; }
   for n in $ok; do
     f=$(ls "$pdir/$n"-*.patch | head -n1)
