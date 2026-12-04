@@ -30,7 +30,9 @@ PNG, JPEG, zlib come from OpenCV's sources. Default `version` is 5.1.0.
 - [x] Bundled 3rdparty profile for bullseye `#bundled-libs`
 - [x] Default version 5.1.0 for all targets `#default-510`
 - [x] Commit and push e2a8ff5 `#commit`
-- [x] Default build dir under a given sourcedir (uncommitted) `#builddir-under-source`
+- [x] Default build dir under a given sourcedir `#builddir-under-source`
+- [x] Keep the mingw patched source copy from recursing into <sourcedir>/build (rsync --exclude /build), commit 440c4bd `#mingw-rsync-exclude`
+- [x] Configure all ten opencv-5.1.0-* build dirs under ~/Sources/opencv/build (host, bullseye, pi, termux, android, mingw64/32), configure only `#reconfigure-builddirs`
 ### Test
 - [x] Dry run of host and bullseye `#dry-run-task`
 - [x] Full bullseye configure, build, install, smoke `#full-build-task`
