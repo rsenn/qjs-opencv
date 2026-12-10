@@ -527,7 +527,11 @@ js_dictionary_method(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
         if(argc > 1)
           JS_ToInt32(ctx, &rot, argv[1]);
 
-        return js_mat_wrap(ctx, d->getMarkerBits(id, rot));
+        if(id < 0 || id >= d->bytesList.rows)
+          return JS_ThrowRangeError(ctx, "marker id %d out of range", id);
+
+        /* Dictionary::getMarkerBits() does not exist in OpenCV 4.13 */
+        return js_mat_wrap(ctx, cv::aruco::Dictionary::getBitsFromByteList(d->bytesList.row(id), d->markerSize, rot));
       }
 
       case DICT_GET_BYTE_LIST_FROM_BITS: {
