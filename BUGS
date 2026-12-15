@@ -1017,3 +1017,15 @@ similar-looking symptom without checking how its mask was built first.]
   (`quickjs_module_options`, `make_module`, `BUILD_SHARED`/`BUILD_STATIC`, `quickjs-<name>.module.cmake`) is not
   adopted (`cmake-sync.sh status`: ! for qjs-opencv). Functions/Checks/Compat/UseMultiArch are also unreconciled.
   Only FindQuickJS.cmake and BuildQuickJS.cmake are canonical here (2026-11-24).
+
+- ximgproc-anisotropic-diffusion-ignores-niters (js_ximgproc.cpp, found 2026-12-10, FIXED): the
+  XIMGPROC_ANISOTROPIC_DIFFUSION case read argv[3] twice, so `niters` silently got `K` (a double -> int
+  0) instead of argv[4]; the iteration count passed by the caller was ignored.
+
+    cv.ximgproc.anisotropicDiffusion(src, dst, 0.1, 5.0, 1000) // niters=1000 had no effect
+- readfilesync-buffer-refused-by-imdecode: cv.imdecode(fs.readFileSync(file), flags) throws "Assertion failed: !buf.empty() in imdecode_" although the array is a Uint8Array of the right length (byteOffset 0); a copy (new Uint8Array(buf)) decodes. Found when opencv-imgproc.js told every jpg "cannot decode" (toU8 passed the array through). tools/opencv-imgproc.js copies in toU8 as a workaround, the cause (fs module or opencv typed array access) is not found.
+
+    import * as fs from "fs"; import * as cv from "opencv";
+    cv.imdecode(fs.readFileSync("a.jpg"), cv.IMREAD_COLOR);   // throws
+    cv.imdecode(new Uint8Array(fs.readFileSync("a.jpg")), cv.IMREAD_COLOR);   // works
+

@@ -1788,7 +1788,7 @@ js_ximgproc_func(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst a
         int32_t niters = -1;
         JS_ToFloat64(ctx, &alpha, argv[2]);
         JS_ToFloat64(ctx, &K, argv[3]);
-        JS_ToInt32(ctx, &niters, argv[3]);
+        JS_ToInt32(ctx, &niters, argv[4]);
 
         cv::ximgproc::anisotropicDiffusion(src, dst, alpha, K, niters);
         break;

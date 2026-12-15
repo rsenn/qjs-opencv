@@ -157,6 +157,7 @@ const USAGE = `opencv-imgproc.js <command> [options]
           [--outline-smooth 0] [--outline-grow 0] [--outline-vertices 0]
           [--soft-slope 2] [--guide-radius 0.006] [--guide-eps 0.01] [--contrast 4]
   cutout  --in FILE --out FILE [--progress] [--method dnn] [--dnn-model u2netp]
+          [--matte FILE.png]   (a matte made by another backend replaces the model: grey, 8 or 16 bit, any size)
           [--refine none|guided|matting] [--subjects largest|all]
           [--split-dir DIR] [--min-area 0.01]
           [--rest-out FILE] [--rest-fill none|inpaint|fsr|lama]
@@ -344,7 +345,8 @@ function openNet(file, opts) {
 
 /* reading images */
 
-const toU8 = buf => (buf instanceof Uint8Array ? buf : new Uint8Array(buf));
+// a copy: the Uint8Array that fs.readFileSync returns is refused by cv.imdecode (see BUGS)
+const toU8 = buf => new Uint8Array(buf);
 
 // exif orientation 1..8 of a jpeg, null when there is none
 function jpegOrientation(u8) {
@@ -745,6 +747,24 @@ function runSalient(net, spec, bgr) {
   prob.convertTo(norm, cv.CV_32F, 1 / range, -minVal / range);
 
   return norm;
+}
+
+// --matte: the salient matte of another backend (qjs-ort's RMBG, ...), a grey png of any size,
+// 8 or 16 bit, 1 where the subject is. Returned as CV_32F in 0..1
+function readMatte(file) {
+  let m;
+
+  try {
+    m = cv.imdecode(toU8(fs.readFileSync(file)), cv.IMREAD_GRAYSCALE | cv.IMREAD_ANYDEPTH);
+  } catch(e) {}
+
+  if(!m || m.empty()) fail('E_INPUT', 'cannot read matte ' + file);
+
+  const f = new cv.Mat();
+
+  m.convertTo(f, cv.CV_32F, m.type() == cv.CV_16U ? 1 / 65535 : 1 / 255);
+
+  return f;
 }
 
 // edge constants of the soft matte, segment overrides them with --soft-slope,
@@ -1804,9 +1824,9 @@ function cmdCutout(opts) {
 
   cv.setRNGSeed(opts.seed ?? 0);
 
-  const spec = MODELS[modelName];
+  const spec = opts.matte ? { licence: undefined, inputSize: [0, 0] } : MODELS[modelName];
 
-  if(spec?.kind != 'salient') fail('E_MODEL', modelName + ' is not a salient-object model', { salient: Object.keys(MODELS).filter(k => MODELS[k].kind == 'salient') });
+  if(spec?.kind != 'salient' && !opts.matte) fail('E_MODEL', modelName + ' is not a salient-object model', { salient: Object.keys(MODELS).filter(k => MODELS[k].kind == 'salient') });
 
   if(phases) progress.phase(phases[0], 0, phases.length == 1 ? 100 : 30);
 
@@ -1816,17 +1836,17 @@ function cmdCutout(opts) {
   timings.readMs = ms(t);
   t = now();
 
-  progress.stage('load', 'loading model ' + modelName);
+  progress.stage('load', opts.matte ? 'reading the matte ' + path.basename(opts.matte) : 'loading model ' + modelName);
 
-  const net = loadNet(opts, modelName);
+  const net = opts.matte ? null : loadNet(opts, modelName);
 
   timings.loadMs = ms(t);
   t = now();
 
-  progress.stage('model', 'running ' + modelName + ' at ' + spec.inputSize.join('x'));
+  progress.stage('model', opts.matte ? 'using the matte of ' + modelName : 'running ' + modelName + ' at ' + spec.inputSize.join('x'));
 
   // the model sees 320 px whatever the tier: both phases use this one matte
-  const prob = runSalient(net, spec, img.bgr);
+  const prob = opts.matte ? readMatte(opts.matte) : runSalient(net, spec, img.bgr);
 
   timings.modelMs = ms(t);
 
