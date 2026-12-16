@@ -345,8 +345,8 @@ function openNet(file, opts) {
 
 /* reading images */
 
-// a copy: the Uint8Array that fs.readFileSync returns is refused by cv.imdecode (see BUGS)
-const toU8 = buf => new Uint8Array(buf);
+// fs.readFileSync returns a Buffer (Uint8Array subclass); cv.imdecode takes it directly now
+const toU8 = buf => buf;
 
 // exif orientation 1..8 of a jpeg, null when there is none
 function jpegOrientation(u8) {

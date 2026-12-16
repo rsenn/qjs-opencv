@@ -426,8 +426,19 @@ js_typedarray_type(JSContext* ctx, JSValueConst obj) {
     class_name = js_function_name(ctx, obj);
   else if(JS_IsString(obj))
     js_value_to(ctx, obj, class_name);
-  else
-    class_name = js_object_classname(ctx, obj);
+  else {
+    /* Subclasses (fs.readFileSync() returns a Buffer) have a constructor
+     * name that says nothing about the element type; the %TypedArray%
+     * @@toStringTag getter always yields the real one ("Uint8Array"). */
+    JSValue tag = js_object_tostringtag(ctx, obj);
+
+    if(JS_IsString(tag))
+      js_value_to(ctx, tag, class_name);
+    else
+      class_name = js_object_classname(ctx, obj);
+
+    JS_FreeValue(ctx, tag);
+  }
 
   return js_typedarray_type(class_name);
 }
