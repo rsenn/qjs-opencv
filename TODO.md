@@ -53,7 +53,7 @@ only, by decision). `clip` (SVG path, units, matrix, fill rules, modes, grow, fe
 done.
 
 **Open:**
-- [ ] [10] `budgetMs`
+- [ ] [10] `budgetMs`: moot so far, no command runs optional extra passes; the server enforces the wall clock
 - [ ] [3] register in `tool-registry` (`tools.yaml`, needs the user's approval)
 - [x] [2] EXIF orientation: `imread` applies it (checked 2026-12-24), `info` reports `orientationApplied`
 - [ ] [7.2] SVG arcs in `--path` (optional in the spec)

@@ -2079,6 +2079,8 @@ function cmdPalette(opts) {
 // SVG path data (spec 7.2, without arcs) as subpaths of segments: a segment is
 // [p0, p1] or the four points of a cubic
 function parsePath(d) {
+  if(String(d).length > 1 << 20) fail('E_TOO_LARGE', 'path data is over 1 MB');
+
   const re = /[\s,]*(?:([A-Za-z])|([+-]?(?:\d*\.\d+|\d+\.?)(?:[eE][+-]?\d+)?))/y;
   const tokens = [];
 
@@ -2280,7 +2282,7 @@ function shapeOutlines(opts, w, h) {
 
   if(!outlines.length || outlines.some(p => p.length < 3)) fail('E_BAD_SHAPE', 'every outline needs at least 3 points');
   if(!outlines.every(p => p.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1])))) fail('E_BAD_SHAPE', 'shape has a non-finite coordinate');
-  if(outlines.reduce((n, p) => n + p.length, 0) > 200000) fail('E_TOO_LARGE', 'shape has too many vertices');
+  if(outlines.reduce((n, p) => n + p.length, 0) > 100000) fail('E_TOO_LARGE', 'shape has too many vertices');
 
   return outlines;
 }
@@ -2346,6 +2348,9 @@ function writeMasked(command, opts, img, mask) {
   const { bgr, width: w, height: h } = img;
   const mode = opts.mode ?? 'intersect';
   const grow = Math.round(opts.grow || 0);
+  const limit = 0.1 * Math.max(w, h);
+
+  if(Math.abs(grow) > limit || (opts.feather || 0) > limit) fail('E_USAGE', 'grow and feather are limited to 10% of the long edge');
   const alpha = img.alpha ?? new cv.Mat(h, w, cv.CV_8UC1, new cv.Scalar(255));
 
   if(grow) {
