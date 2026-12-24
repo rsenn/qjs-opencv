@@ -370,25 +370,16 @@ Small, self-contained additions to files that already exist. Each one either com
 
 Real capability gains, but bigger binding surfaces or contingent on a workflow (live video, oversized stock, learned edge models) that isn't confirmed yet.
 
-- [ ] **video — optical flow & frame stabilization** → new `js_video.cpp` (22/24 bound)
-  - `calcOpticalFlowPyrLK`, `calcOpticalFlowFarneback`, `findTransformECC` — frame alignment for a jittery handheld/clamped webcam feed before averaging or temporal denoising.
-  - `cv::KalmanFilter` — smooth a tracked contour/point across frames instead of re-detecting from scratch.
-  - Only worth it once there's an actual live-capture workflow to stabilize.
+- [x] **video**: optical flow (PyrLK, Farneback) was bound already; `findTransformECC` and `KalmanFilter` in `js_video.cpp`
 
-- [ ] **features2d — keypoint detectors & matchers** → extend `js_feature2d.cpp` (1/64 bound)
-  - `ORB::create`, `AKAZE::create`, `BRISK::create`, `SIFT::create` + `BFMatcher`/`FlannBasedMatcher`.
-  - Note: these are only reachable via static `::create()` factories in modern OpenCV (no public constructor) — that's why they show as unbound classes in the raw coverage report even though the functionality exists as unbound factory functions.
-  - Enables keypoint-based frame registration: aligning multiple shots of an oversized workpiece, or de-jittering a handheld capture by homography instead of dense optical flow.
+- [x] **features2d**: `ORB`, `AKAZE`, `BRISK`, `SIFT`, `BFMatcher`, `FlannBasedMatcher` are bound
 
-- [ ] **stitching — `Stitcher` facade for oversized stock** → new `js_stitching.cpp` (facade only, not the full module) (0/221 bound)
-  - Bind just `cv::Stitcher::create()`/`::stitch()`; almost all of the 221 unbound functions are internal (warpers, bundle adjusters, seam finders) that don't need direct exposure.
-  - Payoff if the cutting bed or workpiece is larger than one camera frame: photograph in overlapping tiles, stitch, then run the existing contour pipeline on the composite.
-  - Skip unless that's an actual scenario.
+- [x] **stitching**: `cv.Stitcher.create(mode).stitch(images, pano)` in `js_stitching.cpp`
 
-- [ ] **objdetect — QR/fiducial markers, cascade detection** → new `js_objdetect.cpp` (38/41 bound)
-  - `QRCodeDetector`/`GraphicalCodeDetector` — printed fiducial marker for bed registration or scale calibration (derive a pixel-to-mm homography automatically from a known QR in-frame).
-  - `CascadeClassifier` — lower priority, only if there's a concrete "find this specific object in frame" need.
-  - **Check first:** the repo already ships `js_barcode_detector.cpp`, but `cv::barcode::BarcodeDetector` shows up as *unbound* in this scan — verify whether `USE_BARCODE` was off for this debug build, or whether the symbol moved when OpenCV merged barcode into `objdetect`. May be a build-config fix rather than new binding work.
+- [x] **objdetect**: `QRCodeDetector` in `js_objdetect.cpp` (`BarcodeDetector` is bound with `USE_BARCODE`)
+
+- [ ] **objdetect**: `CascadeClassifier` (OpenCV 5 moved it to contrib `xobjdetect`); only with a concrete
+  "find this object in frame" need
 
 - [x] **dnn — learned edge detection (DexiNed)** → `examples/edge_detection_dexined.js`
   - `DetectionModel`/`SegmentationModel`/`ClassificationModel` were already bound in `js_dnn.cpp` (this TODO item was stale on that point) — the actual blocker was a model file. Fetched `examples/models/edge_detection_dexined/edge_detection_dexined_2024sep.onnx` (OpenCV's own `samples/dnn/models.yml` "dexined" entry, sha1 `f86f2d32c3cf892771f76b5e6b629b16a66510e9`, verified on download).

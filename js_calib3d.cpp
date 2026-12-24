@@ -1,4 +1,5 @@
 #include "js_alloc.hpp"
+#include "include/js_criteria.hpp"
 #include "js_size.hpp"
 #include "js_mat.hpp"
 #include "js_umat.hpp"
@@ -54,40 +55,6 @@ js_calib3d_opt_out(JSContext* ctx, int argc, JSValueConst argv[], int i) {
     return js_cv_outputarray(ctx, argv[i]);
 
   return cv::noArray();
-}
-
-/* termination criteria {type, maxCount, epsilon} object or [type, maxCount, epsilon] array */
-static cv::TermCriteria
-js_calib3d_criteria(JSContext* ctx, JSValueConst value, const cv::TermCriteria& dflt) {
-  cv::TermCriteria tc = dflt;
-  JSValue t, c, e;
-  int32_t type;
-  double eps;
-
-  if(!JS_IsObject(value))
-    return tc;
-
-  if(JS_IsArray(ctx, value)) {
-    t = JS_GetPropertyUint32(ctx, value, 0);
-    c = JS_GetPropertyUint32(ctx, value, 1);
-    e = JS_GetPropertyUint32(ctx, value, 2);
-  } else {
-    t = JS_GetPropertyStr(ctx, value, "type");
-    c = JS_GetPropertyStr(ctx, value, "maxCount");
-    e = JS_GetPropertyStr(ctx, value, "epsilon");
-  }
-
-  if(!JS_IsUndefined(t) && !JS_ToInt32(ctx, &type, t))
-    tc.type = type;
-  if(!JS_IsUndefined(c) && !JS_ToInt32(ctx, &type, c))
-    tc.maxCount = type;
-  if(!JS_IsUndefined(e) && !JS_ToFloat64(ctx, &eps, e))
-    tc.epsilon = eps;
-
-  JS_FreeValue(ctx, t);
-  JS_FreeValue(ctx, c);
-  JS_FreeValue(ctx, e);
-  return tc;
 }
 
 static int32_t
@@ -149,7 +116,7 @@ js_calib3d_functions(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
                                                 stdDeviationsExtrinsics,
                                                 perViewErrors,
                                                 js_calib3d_int(ctx, argc, argv, 10, 0),
-                                                js_calib3d_criteria(ctx, argc > 11 ? argv[11] : JS_UNDEFINED, criteria)));
+                                                js_criteria_read(ctx, argc > 11 ? argv[11] : JS_UNDEFINED, criteria)));
       } else
         ret = JS_NewFloat64(ctx,
                             cv::calibrateCamera(objectPoints.in(),
@@ -160,7 +127,7 @@ js_calib3d_functions(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
                                                 rvecs.out(),
                                                 tvecs.out(),
                                                 js_calib3d_int(ctx, argc, argv, 7, 0),
-                                                js_calib3d_criteria(ctx, argc > 8 ? argv[8] : JS_UNDEFINED, criteria)));
+                                                js_criteria_read(ctx, argc > 8 ? argv[8] : JS_UNDEFINED, criteria)));
 
       break;
     }
@@ -416,7 +383,7 @@ js_calib3d_functions(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
       JS_CALIB3D_NEED(4, "cornerSubPix(image, corners, winSize, zeroZone, criteria)");
       JSInputArray image = js_cv_inputarray(ctx, argv[0]);
       cv::Size win = js_size_get(ctx, argv[2]), zero = js_size_get(ctx, argv[3]);
-      cv::TermCriteria criteria = js_calib3d_criteria(ctx, argc > 4 ? argv[4] : JS_UNDEFINED, cv::TermCriteria(cv::TermCriteria::EPS + cv::TermCriteria::COUNT, 30, 0.001));
+      cv::TermCriteria criteria = js_criteria_read(ctx, argc > 4 ? argv[4] : JS_UNDEFINED, cv::TermCriteria(cv::TermCriteria::EPS + cv::TermCriteria::COUNT, 30, 0.001));
       cv::Mat* mat = js_mat_data_nothrow(argv[1]);
 
       if(mat)
@@ -445,7 +412,7 @@ js_calib3d_functions(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
                           D,
                           js_calib3d_opt_in(ctx, argc, argv, 4),
                           js_calib3d_opt_in(ctx, argc, argv, 5),
-                          js_calib3d_criteria(ctx, argc > 6 ? argv[6] : JS_UNDEFINED, cv::TermCriteria(cv::TermCriteria::MAX_ITER, 5, 0.01)));
+                          js_criteria_read(ctx, argc > 6 ? argv[6] : JS_UNDEFINED, cv::TermCriteria(cv::TermCriteria::MAX_ITER, 5, 0.01)));
       break;
     }
 
@@ -457,7 +424,7 @@ js_calib3d_functions(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
       JSOutputArray dst = js_cv_outputarray(ctx, argv[1]);
       JSInputArray K = js_cv_inputarray(ctx, argv[2]), D = js_cv_inputarray(ctx, argv[3]);
 
-      cv::undistortImagePoints(src, dst, K, D, js_calib3d_criteria(ctx, argc > 4 ? argv[4] : JS_UNDEFINED, cv::TermCriteria(cv::TermCriteria::MAX_ITER + cv::TermCriteria::EPS, 5, 0.01)));
+      cv::undistortImagePoints(src, dst, K, D, js_criteria_read(ctx, argc > 4 ? argv[4] : JS_UNDEFINED, cv::TermCriteria(cv::TermCriteria::MAX_ITER + cv::TermCriteria::EPS, 5, 0.01)));
 #else
       ret = JS_ThrowInternalError(ctx, "undistortImagePoints needs OpenCV >= 4.7");
 #endif
@@ -594,10 +561,10 @@ js_calib3d_functions(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
                       pve = js_cv_outputarray(ctx, argv[12]);
 
         ret = JS_NewFloat64(ctx,
-                            cv::calibrateCameraRO(obj, img, size, fixed, K, D, rvecs, tvecs, newobj, sdi, sde, sdo, pve, js_calib3d_int(ctx, argc, argv, 13, 0), js_calib3d_criteria(ctx, argc > 14 ? argv[14] : JS_UNDEFINED, dflt)));
+                            cv::calibrateCameraRO(obj, img, size, fixed, K, D, rvecs, tvecs, newobj, sdi, sde, sdo, pve, js_calib3d_int(ctx, argc, argv, 13, 0), js_criteria_read(ctx, argc > 14 ? argv[14] : JS_UNDEFINED, dflt)));
       } else
         ret = JS_NewFloat64(ctx,
-                            cv::calibrateCameraRO(obj, img, size, fixed, K, D, rvecs, tvecs, newobj, js_calib3d_int(ctx, argc, argv, 9, 0), js_calib3d_criteria(ctx, argc > 10 ? argv[10] : JS_UNDEFINED, dflt)));
+                            cv::calibrateCameraRO(obj, img, size, fixed, K, D, rvecs, tvecs, newobj, js_calib3d_int(ctx, argc, argv, 9, 0), js_criteria_read(ctx, argc > 10 ? argv[10] : JS_UNDEFINED, dflt)));
       break;
     }
 
@@ -627,7 +594,7 @@ js_calib3d_functions(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
                                               E,
                                               F,
                                               js_calib3d_int(ctx, argc, argv, 12, cv::CALIB_FIX_INTRINSIC),
-                                              js_calib3d_criteria(ctx, argc > 13 ? argv[13] : JS_UNDEFINED, cv::TermCriteria(cv::TermCriteria::COUNT + cv::TermCriteria::EPS, 30, 1e-6))));
+                                              js_criteria_read(ctx, argc > 13 ? argv[13] : JS_UNDEFINED, cv::TermCriteria(cv::TermCriteria::COUNT + cv::TermCriteria::EPS, 30, 1e-6))));
       break;
     }
   }
