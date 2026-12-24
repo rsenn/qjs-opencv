@@ -267,11 +267,11 @@ bo_source_version() {
 
 # The modules qjs-opencv really links (CMakeLists.txt and the #includes of js_*.cpp):
 # core imgproc imgcodecs videoio highgui calib3d/calib features2d/features flann dnn
-# objdetect photo video stitching, and from opencv_contrib ximgproc xfeatures2d xphoto bgsegm
+# objdetect photo video stitching, and from opencv_contrib dnn_superres ximgproc xfeatures2d xphoto bgsegm
 # freetype alphamat. 4.x and 5.x name some modules differently (features2d/features,
 # calib3d/calib, ...); BUILD_LIST ignores names that do not exist, the dependencies
 # of the listed modules are added by OpenCV itself.
-BO_MIN_LIST=core,imgproc,imgcodecs,videoio,highgui,calib3d,calib,3d,features2d,features,geometry,flann,dnn,objdetect,photo,video,stitching,stereo,ximgproc,xfeatures2d,xphoto,bgsegm,freetype,alphamat
+BO_MIN_LIST=core,imgproc,imgcodecs,videoio,highgui,calib3d,calib,3d,features2d,features,geometry,flann,dnn,objdetect,photo,dnn_superres,video,stitching,stereo,ximgproc,xfeatures2d,xphoto,bgsegm,freetype,alphamat
 
 # ----------------------------------------------------------------------------
 # target setup: sets native, base, arch, prefix, stage, builddir, target_args, cross_* ...
