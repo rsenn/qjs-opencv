@@ -362,14 +362,9 @@ Small, self-contained additions to files that already exist. Each one either com
   - `guidedFilter`, `dtFilter`, `l0Smooth`, `jointBilateralFilter`, `bilateralTextureFilter` — smooth flat regions while keeping strong edges crisp; run before Canny/findContours to cut noise contours in gradients/textures (skin, wood grain, fabric).
   - `fastBilateralSolverFilter` — upsamples a coarse/noisy edge or mask to full resolution snapped to real edges; useful now that DNN edge detection (below) can supply that coarse/noisy input.
 
-- [ ] **imgproc / draw — parity gaps** → extend `js_imgproc.cpp`, `js_draw.cpp` (97/202 bound)
-  - `Laplacian`, `Scharr` — standard second-derivative edge operators missing next to the already-bound `Sobel`.
-  - `approxPolyN` — newer fixed-vertex-count replacement for `approxPolyDP`; useful for clean N-gon simplification of a contour for laser paths.
-  - `arrowedLine` — one-line addition to the draw module for debugging pipeline direction/normals.
+- [x] **imgproc / draw — parity gaps**: `Laplacian`, `Scharr`, `approxPolyN` (OpenCV >= 4.11), `arrowedLine`
 
-- [ ] **xphoto — oil-painting stylization, stronger denoise** → extend `js_white_balancer.cpp` (or split into `js_xphoto.cpp`) (7/11 bound)
-  - `oilPainting` — alternative stylization look distinct from `pencilSketch`.
-  - `bm3dDenoising` — stronger (slower) denoiser for genuinely noisy low-light frames.
+- [x] **xphoto**: `oilPainting`, `bm3dDenoising` (throws without an OPENCV_ENABLE_NONFREE build) in `js_white_balancer.cpp`
 
 ## Tier 2 — bind if the use case shows up
 

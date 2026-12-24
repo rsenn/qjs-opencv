@@ -5,6 +5,8 @@
 #include "js_umat.hpp"
 #include "js_cv.hpp"
 #include "include/js_inputoutputarray.hpp"
+#include <opencv2/xphoto/bm3d_image_denoising.hpp>
+#include <opencv2/xphoto/oilpainting.hpp>
 #include <opencv2/xphoto/white_balance.hpp>
 
 typedef cv::xphoto::WhiteBalancer JSWhiteBalancerClass;
@@ -37,6 +39,8 @@ enum {
   WB_GRAYWORLD,
   WB_LEARNING,
   APPLY_CHANNEL_GAINS,
+  OIL_PAINTING,
+  BM3D_DENOISING,
 };
 
 static JSValue
@@ -79,6 +83,50 @@ js_white_balancer_function(JSContext* ctx, JSValueConst this_val, int argc, JSVa
       JS_ToFloat64(ctx, &gain_r, argv[4]);
 
       cv::xphoto::applyChannelGains(src, dst, gain_b, gain_g, gain_r);
+      return JS_UNDEFINED;
+    }
+
+    /* oilPainting(src, dst, size, dynRatio, code?) */
+    case OIL_PAINTING: {
+      if(argc < 4)
+        return JS_ThrowTypeError(ctx, "oilPainting(src, dst, size, dynRatio, code)");
+
+      JSInputArray src = js_cv_inputarray(ctx, argv[0]);
+      JSOutputArray dst = js_cv_outputarray(ctx, argv[1]);
+      int32_t size = 0, dyn_ratio = 1, code = -1;
+
+      JS_ToInt32(ctx, &size, argv[2]);
+      JS_ToInt32(ctx, &dyn_ratio, argv[3]);
+
+      if(argc > 4) {
+        JS_ToInt32(ctx, &code, argv[4]);
+        cv::xphoto::oilPainting(src, dst, size, dyn_ratio, code);
+      } else {
+        cv::xphoto::oilPainting(src, dst, size, dyn_ratio);
+      }
+
+      return JS_UNDEFINED;
+    }
+
+    /* bm3dDenoising(src, dst, h?, templateWindowSize?, searchWindowSize?): needs
+       an OpenCV built with OPENCV_ENABLE_NONFREE, else it throws */
+    case BM3D_DENOISING: {
+      if(argc < 2)
+        return JS_ThrowTypeError(ctx, "bm3dDenoising(src, dst, h, templateWindowSize, searchWindowSize)");
+
+      JSInputArray src = js_cv_inputarray(ctx, argv[0]);
+      JSOutputArray dst = js_cv_outputarray(ctx, argv[1]);
+      double h = 1;
+      int32_t template_size = 4, search_size = 16;
+
+      if(argc > 2)
+        JS_ToFloat64(ctx, &h, argv[2]);
+      if(argc > 3)
+        JS_ToInt32(ctx, &template_size, argv[3]);
+      if(argc > 4)
+        JS_ToInt32(ctx, &search_size, argv[4]);
+
+      cv::xphoto::bm3dDenoising(src, dst, h, template_size, search_size);
       return JS_UNDEFINED;
     }
   }
@@ -140,6 +188,8 @@ const JSCFunctionListEntry js_white_balancer_create_funcs[] = {
     JS_CFUNC_MAGIC_DEF("createGrayworldWB", 0, js_white_balancer_function, WB_GRAYWORLD),
     JS_CFUNC_MAGIC_DEF("createLearningBasedWB", 0, js_white_balancer_function, WB_LEARNING),
     JS_CFUNC_MAGIC_DEF("applyChannelGains", 0, js_white_balancer_function, APPLY_CHANNEL_GAINS),
+    JS_CFUNC_MAGIC_DEF("oilPainting", 4, js_white_balancer_function, OIL_PAINTING),
+    JS_CFUNC_MAGIC_DEF("bm3dDenoising", 2, js_white_balancer_function, BM3D_DENOISING),
 };
 
 extern "C" int

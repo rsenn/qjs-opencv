@@ -568,6 +568,40 @@ js_fill_poly(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[
   return JS_UNDEFINED;
 }
 
+/* arrowedLine(img, pt1, pt2, color, thickness?, lineType?, shift?, tipLength?) */
+static JSValue
+js_draw_arrowed_line(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
+  cv::Point pt1, pt2;
+  JSColorData<double> color = {0, 0, 0};
+  int32_t thickness = 1, line_type = cv::LINE_8, shift = 0;
+  double tip_length = 0.1;
+
+  if(argc < 4 || !js_point_read(ctx, argv[1], &pt1) || !js_point_read(ctx, argv[2], &pt2))
+    return JS_ThrowTypeError(ctx, "arrowedLine(img, pt1, pt2, color, thickness, lineType, shift, tipLength)");
+
+  JSInputOutputArray dst = js_cv_inputoutputarray(ctx, argv[0]);
+
+  if(js_is_noarray(dst))
+    return JS_ThrowTypeError(ctx, "arrowedLine(): img must be a Mat");
+
+  js_color_read(ctx, argv[3], &color);
+
+  if(argc > 4)
+    JS_ToInt32(ctx, &thickness, argv[4]);
+  if(argc > 5)
+    JS_ToInt32(ctx, &line_type, argv[5]);
+  if(argc > 6)
+    JS_ToInt32(ctx, &shift, argv[6]);
+  if(argc > 7)
+    JS_ToFloat64(ctx, &tip_length, argv[7]);
+
+  try {
+    cv::arrowedLine(dst, pt1, pt2, *reinterpret_cast<cv::Scalar const*>(&color), thickness, line_type, shift, tip_length);
+  } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
+
+  return JS_UNDEFINED;
+}
+
 static JSValue
 js_draw_polylines(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
   JSInputOutputArray dst;
@@ -1048,6 +1082,7 @@ const JSCFunctionListEntry js_draw_global_funcs[] = {
     JS_CFUNC_DEF("drawContour", 1, &js_draw_contour),
     JS_CFUNC_DEF("drawContours", 4, &js_draw_contours),
     JS_CFUNC_DEF("line", 1, &js_draw_line),
+    JS_CFUNC_DEF("arrowedLine", 4, &js_draw_arrowed_line),
     JS_CFUNC_DEF("fillPoly", 3, &js_fill_poly),
     JS_CFUNC_DEF("polylines", 1, &js_draw_polylines),
     JS_CFUNC_DEF("rectangle", 1, &js_draw_rectangle),

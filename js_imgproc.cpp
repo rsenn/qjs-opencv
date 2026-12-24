@@ -424,6 +424,37 @@ js_cv_corner_harris(JSContext* ctx, JSValueConst this_val, int argc, JSValueCons
   return JS_UNDEFINED;
 }
 
+#if CV_VERSION_MAJOR > 4 || CV_VERSION_MINOR >= 11
+#define HAVE_APPROX_POLY_N
+
+/* approxPolyN(curve, approxCurve, nsides, epsilonPercentage?, ensureConvex?):
+   curve and approxCurve are Mats (CV_32SC2 or CV_32FC2) */
+static JSValue
+js_cv_approx_poly_n(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
+  int32_t nsides = 0;
+  double epsilon_percentage = -1;
+
+  if(argc < 3)
+    return JS_ThrowTypeError(ctx, "approxPolyN(curve, approxCurve, nsides, epsilonPercentage, ensureConvex)");
+
+  JSInputArray curve = js_cv_inputarray(ctx, argv[0]);
+  JSOutputArray approx = js_cv_outputarray(ctx, argv[1]);
+
+  JS_ToInt32(ctx, &nsides, argv[2]);
+
+  if(argc > 3)
+    JS_ToFloat64(ctx, &epsilon_percentage, argv[3]);
+
+  const bool ensure_convex = argc > 4 ? JS_ToBool(ctx, argv[4]) : true;
+
+  try {
+    cv::approxPolyN(curve, approx, nsides, epsilon_percentage, ensure_convex);
+  } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
+
+  return JS_UNDEFINED;
+}
+#endif
+
 static JSValue
 js_cv_hough_lines(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
   JSValueConst array;
@@ -2581,6 +2612,9 @@ const JSCFunctionListEntry js_imgproc_static_funcs[] = {
     JS_CFUNC_DEF("calcOpticalFlowPyrLK", 6, js_cv_calc_optical_flow_pyr_lk),
     JS_CFUNC_DEF("calcOpticalFlowFarneback", 10, js_cv_calc_optical_flow_farneback),
     JS_CFUNC_DEF("HoughLines", 5, js_cv_hough_lines),
+#ifdef HAVE_APPROX_POLY_N
+    JS_CFUNC_DEF("approxPolyN", 3, js_cv_approx_poly_n),
+#endif
     JS_CFUNC_DEF("HoughLinesP", 5, js_cv_hough_lines_p),
     JS_CFUNC_DEF("HoughCircles", 5, js_cv_hough_circles),
 

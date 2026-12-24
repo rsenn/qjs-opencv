@@ -67,4 +67,33 @@ tests({
     eq(img.ucharAt(10, 10), 255);
     eq(img.ucharAt(20, 20), 0);
   },
+  'arrowedLine(), approxPolyN(), oilPainting()'() {
+    const img = cv.Mat.zeros(40, 40, cv.CV_8U);
+
+    cv.arrowedLine(img, new cv.Point(5, 20), new cv.Point(35, 20), new cv.Scalar(255));
+    eq(img.ucharAt(20, 20), 255);
+    eq(cv.countNonZero(img) > 31, true);
+
+    const square = cv.matFromArray(8, 1, cv.CV_32SC2, [0, 0, 10, 0, 20, 0, 20, 10, 20, 20, 10, 20, 0, 20, 0, 10]);
+    const quad = new cv.Mat();
+
+    cv.approxPolyN(square, quad, 4);
+    eq(quad.total(), 4);
+
+    const out = new cv.Mat();
+
+    cv.oilPainting(new cv.Mat(16, 16, cv.CV_8UC3, new cv.Scalar(9, 9, 9)), out, 3, 1);
+    eq(out.ucharAt(8, 8), 9);
+  },
+  'bm3dDenoising() runs or reports the missing nonfree build'() {
+    const src = new cv.Mat(32, 32, cv.CV_8UC1, new cv.Scalar(9));
+    const dst = new cv.Mat();
+
+    try {
+      cv.bm3dDenoising(src, dst, 3);
+      eq(dst.ucharAt(16, 16), 9);
+    } catch(e) {
+      eq(/non-free|NONFREE/i.test(e.message), true);
+    }
+  },
 });
