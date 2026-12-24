@@ -64,4 +64,10 @@ tests({
       assert(message.length > 0 && !/removed/.test(message));
     }
   },
+  'blobFromImageWithParams() takes the image alone'() {
+    const img = new cv.Mat(4, 6, cv.CV_8UC3, new cv.Scalar(1, 2, 3));
+
+    assert(cv.dnn.blobFromImageWithParams(img).total() == 72);
+    assert(cv.dnn.blobFromImagesWithParams([img, img]).total() == 144);
+  },
 });

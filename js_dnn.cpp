@@ -9,7 +9,7 @@
 #include <opencv2/dnn.hpp>
 
 using JSNetData = cv::dnn::Net;
-#if JS_CV_SINCE(4, 8)
+#if JS_CV_SINCE(4, 9)
 using JSImage2BlobParamsData = cv::dnn::Image2BlobParams;
 #endif
 using JSLayerData = cv::Ptr<cv::dnn::Layer>;
@@ -657,7 +657,7 @@ const JSCFunctionListEntry js_net_proto_funcs[] = {
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Net", JS_PROP_CONFIGURABLE),
 };
 
-#if JS_CV_SINCE(4, 8)
+#if JS_CV_SINCE(4, 9)
 static JSValue
 js_imageblob2params_wrap(JSContext* ctx, JSValueConst proto, JSImage2BlobParamsData* ib2p) {
   JSValue ret = JS_NewObjectProtoClass(ctx, proto, js_imageblob2params_class_id);
@@ -2142,6 +2142,32 @@ enum {
   DNN_WRITETEXTGRAPH,
 };
 
+// a JS array of Mats into list, which stays empty for anything else
+static bool
+js_dnn_mat_list(JSContext* ctx, JSValueConst val, std::vector<cv::Mat>& list) {
+  if(!js_is_array(ctx, val))
+    return true;
+
+  const uint32_t n = js_array_length(ctx, val);
+
+  for(uint32_t i = 0; i < n; i++) {
+    JSValue item = JS_GetPropertyUint32(ctx, val, i);
+    cv::Mat* mat = js_mat_data_nothrow(item);
+
+    if(mat)
+      list.push_back(*mat);
+
+    JS_FreeValue(ctx, item);
+
+    if(!mat) {
+      JS_ThrowTypeError(ctx, "images[%u] is not a Mat", i);
+      return false;
+    }
+  }
+
+  return true;
+}
+
 static JSValue
 js_dnn_func(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[], int magic) {
   JSValue ret = JS_UNDEFINED;
@@ -2186,7 +2212,12 @@ js_dnn_func(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]
       }
 
       case DNN_BLOBFROMIMAGES: {
-        JSInputArray images = js_cv_inputarray(ctx, argv[0]);
+        std::vector<cv::Mat> list;
+
+        if(!js_dnn_mat_list(ctx, argv[0], list))
+          return JS_EXCEPTION;
+
+        JSInputArray images = list.empty() ? js_cv_inputarray(ctx, argv[0]) : JSInputArray(list);
         JSOutputArray blob;
         double scalefactor = 1.0;
         cv::Size size;
@@ -2222,11 +2253,16 @@ js_dnn_func(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]
         break;
       }
 
-#if JS_CV_SINCE(4, 8)
+#if JS_CV_SINCE(4, 9)
       case DNN_BLOBFROMIMAGESWITHPARAMS: {
-        JSInputArray images = js_cv_inputarray(ctx, argv[0]);
+        std::vector<cv::Mat> list;
+
+        if(!js_dnn_mat_list(ctx, argv[0], list))
+          return JS_EXCEPTION;
+
+        JSInputArray images = list.empty() ? js_cv_inputarray(ctx, argv[0]) : JSInputArray(list);
         JSOutputArray blob;
-        cv::dnn::Image2BlobParams* i2bp;
+        cv::dnn::Image2BlobParams* i2bp = nullptr;
         bool blobArg = false;
         int argi = 1;
 
@@ -2252,7 +2288,7 @@ js_dnn_func(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]
       case DNN_BLOBFROMIMAGEWITHPARAMS: {
         JSInputArray image = js_cv_inputarray(ctx, argv[0]);
         JSOutputArray blob;
-        cv::dnn::Image2BlobParams* i2bp;
+        cv::dnn::Image2BlobParams* i2bp = nullptr;
         bool blobArg = false;
         int argi = 1;
 
@@ -2846,10 +2882,10 @@ const JSCFunctionListEntry js_dnn_dnn_funcs[] = {
 #endif
 
     JS_CFUNC_MAGIC_DEF("blobFromImages", 1, js_dnn_func, DNN_BLOBFROMIMAGES),
-#if JS_CV_SINCE(4, 8)
+#if JS_CV_SINCE(4, 9)
     JS_CFUNC_MAGIC_DEF("blobFromImagesWithParams", 1, js_dnn_func, DNN_BLOBFROMIMAGESWITHPARAMS),
 #endif
-#if JS_CV_SINCE(4, 8)
+#if JS_CV_SINCE(4, 9)
     JS_CFUNC_MAGIC_DEF("blobFromImageWithParams", 1, js_dnn_func, DNN_BLOBFROMIMAGEWITHPARAMS),
 #endif
     JS_CFUNC_MAGIC_DEF("enableModelDiagnostics", 1, js_dnn_func, DNN_ENABLEMODELDIAGNOSTICS),
@@ -2897,7 +2933,7 @@ js_dnn_init(JSContext* ctx, JSModuleDef* m) {
   /* set proto.constructor and ctor.prototype */
   JS_SetConstructor(ctx, net_class, net_proto);
 
-#if JS_CV_SINCE(4, 8)
+#if JS_CV_SINCE(4, 9)
   /* create the Image2BlobParams class */
   JS_NewClassID(&js_imageblob2params_class_id);
   JS_NewClass(JS_GetRuntime(ctx), js_imageblob2params_class_id, &js_imageblob2params_class);
@@ -2924,7 +2960,7 @@ js_dnn_init(JSContext* ctx, JSModuleDef* m) {
   JS_SetConstructor(ctx, layer_class, layer_proto);
 
   JS_SetPropertyStr(ctx, dnn_object, "Net", net_class);
-#if JS_CV_SINCE(4, 8)
+#if JS_CV_SINCE(4, 9)
   JS_SetPropertyStr(ctx, dnn_object, "Image2BlobParams", imageblob2params_class);
 #endif
   JS_SetPropertyStr(ctx, dnn_object, "Layer", layer_class);
