@@ -639,11 +639,63 @@ js_feature2d_orb(JSContext* ctx, JSValueConst new_target, int argc, JSValueConst
   return ret;
 }
 
+/* opencv.js's SimpleBlobDetector_Params is a plain object holding these */
+#define JS_BLOB_PARAMS(X) \
+  X(thresholdStep) X(minThreshold) X(maxThreshold) X(minRepeatability) X(minDistBetweenBlobs) X(filterByColor) X(blobColor) \
+  X(filterByArea) X(minArea) X(maxArea) X(filterByCircularity) X(minCircularity) X(maxCircularity) X(filterByInertia) \
+  X(minInertiaRatio) X(maxInertiaRatio) X(filterByConvexity) X(minConvexity) X(maxConvexity) X(collectContours)
+
+static void
+js_blob_params_read(JSContext* ctx, JSValueConst obj, SimpleBlobDetector::Params& p) {
+  if(!JS_IsObject(obj))
+    return;
+
+#define JS_BLOB_READ(name) \
+  { \
+    JSValue v = JS_GetPropertyStr(ctx, obj, #name); \
+    double d; \
+\
+    if(!JS_IsUndefined(v) && !JS_ToFloat64(ctx, &d, v)) \
+      p.name = static_cast<decltype(p.name)>(d); \
+\
+    JS_FreeValue(ctx, v); \
+  }
+  JS_BLOB_PARAMS(JS_BLOB_READ)
+#undef JS_BLOB_READ
+}
+
+static void
+js_blob_params_write(JSContext* ctx, JSValueConst obj, const SimpleBlobDetector::Params& p) {
+#define JS_BLOB_WRITE(name) \
+  JS_SetPropertyStr(ctx, obj, #name, \
+                    std::is_same<decltype(p.name), bool>::value ? JS_NewBool(ctx, p.name != 0) : JS_NewFloat64(ctx, double(p.name)));
+  JS_BLOB_PARAMS(JS_BLOB_WRITE)
+#undef JS_BLOB_WRITE
+}
+
+/* new cv.SimpleBlobDetector_Params() */
+static JSValue
+js_blob_params_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSValueConst argv[]) {
+  JSValue obj = JS_NewObject(ctx);
+
+  js_blob_params_write(ctx, obj, SimpleBlobDetector::Params());
+  return obj;
+}
+
+/* new SimpleBlobDetector(params?) and SimpleBlobDetector.create(params?) */
 static JSValue
 js_feature2d_simple_blob(JSContext* ctx, JSValueConst new_target, int argc, JSValueConst argv[]) {
   cv::Ptr<SimpleBlobDetector> simple_blob;
   JSValue ret;
-  simple_blob = SimpleBlobDetector::create();
+  SimpleBlobDetector::Params params;
+
+  if(argc > 0)
+    js_blob_params_read(ctx, argv[0], params);
+
+  try {
+    simple_blob = SimpleBlobDetector::create(params);
+  } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
+
   ret = js_feature2d_wrap(ctx, simple_blob);
   js_object_tostringtag(ctx, ret, "SimpleBlobDetector");
   return ret;
@@ -1019,6 +1071,8 @@ enum {
   METHOD_GET_DEFAULT_NAME,
   METHOD_DESCRIPTOR_SIZE,
   METHOD_DESCRIPTOR_TYPE,
+  METHOD_BLOB_SET_PARAMS,
+  METHOD_BLOB_GET_PARAMS,
 };
 
 static JSValue
@@ -1129,6 +1183,27 @@ js_feature2d_method(JSContext* ctx, JSValueConst this_val, int argc, JSValueCons
 
       case METHOD_DESCRIPTOR_SIZE: {
         ret = JS_NewInt32(ctx, (*s)->descriptorSize());
+        break;
+      }
+
+      case METHOD_BLOB_SET_PARAMS:
+      case METHOD_BLOB_GET_PARAMS: {
+        SimpleBlobDetector* blob = dynamic_cast<SimpleBlobDetector*>(ptr);
+
+        if(!blob)
+          return JS_ThrowTypeError(ctx, "getParams/setParams: not a SimpleBlobDetector");
+
+        if(magic == METHOD_BLOB_GET_PARAMS) {
+          ret = JS_NewObject(ctx);
+          js_blob_params_write(ctx, ret, blob->getParams());
+        } else {
+          SimpleBlobDetector::Params params = blob->getParams();
+
+          if(argc > 0)
+            js_blob_params_read(ctx, argv[0], params);
+
+          blob->setParams(params);
+        }
         break;
       }
 
@@ -1288,6 +1363,8 @@ const JSCFunctionListEntry js_feature2d_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("getDefaultName", 0, js_feature2d_method, METHOD_GET_DEFAULT_NAME),
     JS_CFUNC_MAGIC_DEF("descriptorSize", 0, js_feature2d_method, METHOD_DESCRIPTOR_SIZE),
     JS_CFUNC_MAGIC_DEF("descriptorType", 0, js_feature2d_method, METHOD_DESCRIPTOR_TYPE),
+    JS_CFUNC_MAGIC_DEF("setParams", 1, js_feature2d_method, METHOD_BLOB_SET_PARAMS),
+    JS_CFUNC_MAGIC_DEF("getParams", 0, js_feature2d_method, METHOD_BLOB_GET_PARAMS),
     JS_CGETSET_MAGIC_DEF("empty", js_feature2d_getter, 0, PROP_EMPTY),
     JS_CGETSET_MAGIC_DEF("defaultNorm", js_feature2d_getter, 0, PROP_DEFAULT_NORM),
     JS_DELETE_DEF,
@@ -1296,6 +1373,10 @@ const JSCFunctionListEntry js_feature2d_proto_funcs[] = {
 
 const JSCFunctionListEntry js_feature2d_static_funcs[] = {
     JS_CFUNC_DEF("[Symbol.hasInstance]", 1, js_feature2d_hasinstance),
+};
+
+const JSCFunctionListEntry js_feature2d_simple_blob_static_funcs[] = {
+    JS_CFUNC_DEF("create", 0, js_feature2d_simple_blob),
 };
 
 thread_local JSConstructor js_feature2d_classes[] = {
@@ -1309,7 +1390,7 @@ thread_local JSConstructor js_feature2d_classes[] = {
     JSConstructor(js_feature2d_mser, "MSER", js_feature2d_mser_static_funcs),
     JSConstructor(js_feature2d_orb, "ORB", js_feature2d_orb_static_funcs),
     JSConstructor(js_feature2d_sift, "SIFT"),
-    JSConstructor(js_feature2d_simple_blob, "SimpleBlobDetector"),
+    JSConstructor(js_feature2d_simple_blob, "SimpleBlobDetector", js_feature2d_simple_blob_static_funcs),
     JSConstructor(js_feature2d_affine, "AffineFeature2D"),
     JSConstructor(js_feature2d_boost, "BoostDesc", js_feature2d_boost_static_funcs),
     JSConstructor(js_feature2d_brief, "BriefDescriptorExtractor"),
@@ -1325,6 +1406,7 @@ thread_local JSConstructor js_feature2d_classes[] = {
 };
 
 const JSCFunctionListEntry js_feature2d_global_funcs[] = {
+    JS_CFUNC_SPECIAL_DEF("SimpleBlobDetector_Params", 0, constructor, js_blob_params_constructor),
     JS_CTOR_MAGIC_DEF("FlannBasedMatcher", 0, js_descriptor_matcher_constructor, DESCRIPTOR_MATCHER_FLANN_BASED),
 };
 

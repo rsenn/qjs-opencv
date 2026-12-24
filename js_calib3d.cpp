@@ -605,6 +605,8 @@ js_calib3d_functions(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
 
 const JSCFunctionListEntry js_calib3d_static_funcs[] = {
     JS_CFUNC_MAGIC_DEF("calibrateCamera", 10, js_calib3d_functions, CALIBRATE_CAMERA),
+    /* opencv.js's name for the call with the standard deviation outputs */
+    JS_CFUNC_MAGIC_DEF("calibrateCameraExtended", 10, js_calib3d_functions, CALIBRATE_CAMERA),
     JS_CFUNC_MAGIC_DEF("findChessboardCorners", 3, js_calib3d_functions, FIND_CHESSBOARD_CORNERS),
     JS_CFUNC_MAGIC_DEF("findChessboardCornersSB", 5, js_calib3d_functions, FIND_CHESSBOARD_CORNERS_SB),
     JS_CFUNC_MAGIC_DEF("estimateAffine2D", 2, js_calib3d_functions, ESTIMATE_AFFINE_2D),

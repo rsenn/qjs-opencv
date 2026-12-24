@@ -30,6 +30,9 @@ extern "C" int js_bg_subtractor_init(JSContext*, JSModuleDef*);
 extern "C" int js_white_balancer_init(JSContext*, JSModuleDef*);
 extern "C" int js_barcode_detector_init(JSContext*, JSModuleDef*);
 extern "C" int js_calib3d_init(JSContext*, JSModuleDef*);
+#if __has_include(<opencv2/dnn_superres.hpp>)
+extern "C" int js_dnn_superres_init(JSContext*, JSModuleDef*);
+#endif
 extern "C" int js_qrcode_detector_init(JSContext*, JSModuleDef*);
 #if __has_include(<opencv2/stitching.hpp>)
 extern "C" int js_stitcher_init(JSContext*, JSModuleDef*);
@@ -83,6 +86,9 @@ extern "C" void js_bg_subtractor_export(JSContext*, JSModuleDef*);
 extern "C" void js_white_balancer_export(JSContext*, JSModuleDef*);
 extern "C" void js_barcode_detector_export(JSContext*, JSModuleDef*);
 extern "C" void js_calib3d_export(JSContext*, JSModuleDef*);
+#if __has_include(<opencv2/dnn_superres.hpp>)
+extern "C" void js_dnn_superres_export(JSContext*, JSModuleDef*);
+#endif
 extern "C" void js_qrcode_detector_export(JSContext*, JSModuleDef*);
 #if __has_include(<opencv2/stitching.hpp>)
 extern "C" void js_stitcher_export(JSContext*, JSModuleDef*);
@@ -146,6 +152,9 @@ js_opencv_init(JSContext* ctx, JSModuleDef* m) {
   js_barcode_detector_init(ctx, m);
 #endif
   js_calib3d_init(ctx, m);
+#if __has_include(<opencv2/dnn_superres.hpp>)
+  js_dnn_superres_init(ctx, m);
+#endif
   js_qrcode_detector_init(ctx, m);
 #if __has_include(<opencv2/stitching.hpp>)
   js_stitcher_init(ctx, m);
@@ -227,6 +236,9 @@ JS_INIT_MODULE(JSContext* ctx, const char* module_name) {
   js_barcode_detector_export(ctx, m);
 #endif
   js_calib3d_export(ctx, m);
+#if __has_include(<opencv2/dnn_superres.hpp>)
+  js_dnn_superres_export(ctx, m);
+#endif
   js_qrcode_detector_export(ctx, m);
 #if __has_include(<opencv2/stitching.hpp>)
   js_stitcher_export(ctx, m);

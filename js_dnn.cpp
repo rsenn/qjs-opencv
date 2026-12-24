@@ -645,8 +645,8 @@ const JSCFunctionListEntry js_net_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("setInput", 0, js_net_method, DNN_NET_SETINPUT),
     JS_CFUNC_MAGIC_DEF("setInputsNames", 1, js_net_method, DNN_NET_SETINPUTSNAMES),
     JS_CFUNC_MAGIC_DEF("setParam", 3, js_net_method, DNN_NET_SETPARAM),
-    JS_CFUNC_MAGIC_DEF("setPreferableBackend", 0, js_net_method, DNN_NET_SETPREFERABLEBACKEND),
-    JS_CFUNC_MAGIC_DEF("setPreferableTarget", 0, js_net_method, DNN_NET_SETPREFERABLETARGET),
+    JS_CFUNC_MAGIC_DEF("setPreferableBackend", 1, js_net_method, DNN_NET_SETPREFERABLEBACKEND),
+    JS_CFUNC_MAGIC_DEF("setPreferableTarget", 1, js_net_method, DNN_NET_SETPREFERABLETARGET),
     JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Net", JS_PROP_CONFIGURABLE),
 };
@@ -2574,7 +2574,16 @@ js_dnn_func(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]
 
           js_value_to(ctx, argv[0], model);
 
+#ifdef HAVE_OPENCV_DNN_NEW_ENGINE
+          int32_t engine = cv::dnn::ENGINE_AUTO;
+
+          if(argc > 1)
+            JS_ToInt32(ctx, &engine, argv[1]);
+
+          ret = js_net_new(ctx, cv::dnn::readNetFromTFLite(model, engine));
+#else
           ret = js_net_new(ctx, cv::dnn::readNetFromTFLite(model));
+#endif
         }
 
         break;
@@ -2703,19 +2712,27 @@ js_dnn_func(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]
         break;
       }
 
+      /* readNet(model, config?, framework?, engine?) */
       case DNN_READNET: {
-        const char *model = 0, *config = 0, *framework = 0;
+        std::string model, config, framework;
 
         if(argc > 0)
-          model = JS_ToCString(ctx, argv[0]);
+          js_value_to(ctx, argv[0], model);
+        if(argc > 1 && !JS_IsUndefined(argv[1]))
+          js_value_to(ctx, argv[1], config);
+        if(argc > 2 && !JS_IsUndefined(argv[2]))
+          js_value_to(ctx, argv[2], framework);
 
-        if(argc > 1)
-          config = JS_ToCString(ctx, argv[1]);
+#ifdef HAVE_OPENCV_DNN_NEW_ENGINE
+        int32_t engine = cv::dnn::ENGINE_AUTO;
 
-        if(argc > 2)
-          framework = JS_ToCString(ctx, argv[2]);
+        if(argc > 3)
+          JS_ToInt32(ctx, &engine, argv[3]);
 
-        JSNetData n = cv::dnn::readNet(model, config ? config : "", framework ? framework : "");
+        JSNetData n = cv::dnn::readNet(model, config, framework, engine);
+#else
+        JSNetData n = cv::dnn::readNet(model, config, framework);
+#endif
 
         ret = js_net_new(ctx, net_proto, n);
         break;
