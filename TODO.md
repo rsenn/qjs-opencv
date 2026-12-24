@@ -129,33 +129,6 @@ Picked back up from `js/skywatch/skywatch.md` (contrail/aircraft
 correlation project). Ran out of session budget partway through; two
 pieces of follow-up work for next time.
 
-### 1. findContours hierarchy-argument opencv.js contract fix
-
-See BUGS: `findcontours-hierarchy-arg-silently-empty-on-plain-array`.
-Mirror the fix already done for the *contours* argument
-(`drawcontours-silently-noops-on-plain-array`, fixed this session):
-
-- In `js_imgproc.cpp`'s `js_cv_find_contours`: require `argv[2]`
-  (hierarchy) to resolve to a real Mat/UMat when passed, throw a
-  `TypeError` otherwise (matching opencv.js, which also requires a Mat
-  there - no plain-array convenience). Leave it optional (omitted →
-  `cv::noArray()`) same as today.
-- Fix `js/cvVectorization.js`'s two call sites that currently pass
-  `hierarchy = []` and then read `hierarchy[i][3]`/`hierarchy[i][2]`
-  afterward - this never worked (hierarchy was always empty), so this is
-  an actual runtime bug fix, not just a contract migration. Reuse
-  `js/vectorizer/cv/convert.js`'s existing `hierarchyRows()` helper
-  (already handles the Mat 1×N×4 CV_32S parsing correctly) instead of
-  hand-rolling the parse again.
-- Switch the four vectorizer methods that pass `hierarchy = []` but never
-  read it (`skeleton.js`, `canny-contours.js`, `shape-fit.js`,
-  `palette-regions.js`) to `new Mat()` for contract cleanliness, even
-  though it's a no-op behaviorally for them.
-- Rebuild, rerun `tests/unittests/test_imgproc.js` + the vectorizer
-  smoke-tests from this session (see conversation for the harness script
-  shape - `apply()` each vectorizer method against a synthetic image with
-  a rectangle + circle) to confirm nothing regressed.
-
 ### 2. ML-based contrail detector, trained via ADS-B weak supervision
 
 The pure-vision detector (`examples/skywatch_contrail_detect.js`) works
@@ -797,41 +770,24 @@ assuming it's now exhaustively clean.
 
 ### Different return shape / calling convention (throws or misbehaves on an opencv.js-style call, but obviously so)
 
-- **`kmeans`'s `criteria` argument shape differs, and no `TermCriteria` class exists anywhere.** *(unchanged — still live)* `js_cv.cpp:1068-1092`: `criteria` is read via `js_array_to(ctx, argv[3], crit)` into a plain `std::vector<double>` (needs `crit.size() >= 3`), not opencv.js's `TermCriteria {type, maxCount, epsilon}` object. Grepped the whole tree for a `TermCriteria` JS class — none exists; every internal use (`js_fisheye.cpp`, `js_calib3d.cpp`, `js_cv.cpp`, and now `CamShift`/`meanShift`'s `js_imgproc_track`) hardcodes its own C++-side `cv::TermCriteria`, none of it constructible/settable from JS.
-- **`Mat.empty`/`.continuous` are JS accessor properties, not callable methods.** *(unchanged — still live)* `js_mat.cpp:2044,2046` (`JS_CGETSET_MAGIC_DEF`) — `mat.empty()`/`mat.continuous()` both throw (`TypeError: not a function`); must read `mat.empty`/`mat.continuous` with no parens. `.isContinuous()` (the opencv.js name) doesn't exist as a property or method name at all — only the renamed `.continuous` getter does.
 - **No `cv.Scalar` constructible type, and it doesn't subclass `Array`.** *(partially fixed since 2026-08-12)* `Scalar.all(v)` now exists (`js_cv.cpp:1440`, `:2605-2606`) and returns a uniform fill, matching opencv.js. But there's still no `new cv.Scalar(...)` constructor — only the `js_scalar_read`/`js_scalar_new` helpers operating on plain arrays/`Float64Array` — and the return type is a `Float64Array`, not an `Array` subclass (`scalar instanceof Array === false` here, `true` in opencv.js).
 - **`SimpleBlobDetector`'s constructor still ignores/has no way to take a `Params` argument.** *(carried forward, not re-verified)*
 - **`calibrateCameraExtended` doesn't exist as a separate name — folded into `calibrateCamera`.** *(carried forward, not re-verified)*
 - **`findHomography`'s point inputs go through a custom point-array reader, not a generic `InputArray`.** *(carried forward, not re-verified)*
-- **`DescriptorMatcher.match()` dispatches on `argc` rather than argument type** — the `mask` argument (`js_feature2d.cpp`'s `DESCRIPTOR_MATCHER_MATCH`) is only read, and matching only actually runs, when `argc > 3`; calling `matcher.match(query, train, matches)` (3 args, `mask` omitted — a perfectly valid opencv.js call) silently does nothing and leaves `matches` empty, no exception. *(newly split out as its own entry — previously bundled into the now-fixed "static function table is empty" entry above; found while verifying the `DescriptorMatcher.create()` fix below.)*
-
-`BFMatcher.create(normType, crossCheck)` specifically is still not
-separately bound — `new cv.BFMatcher(...)` and
-`DescriptorMatcher.create('BruteForce'-family-string)` both work as the
-two ways to construct one, but the literal opencv.js
-`BFMatcher.create(...)` spelling still throws; low priority given the
-two working alternatives.
 
 ### Vector container types — remaining gaps
 
 All 16 opencv.js vector-container types exist (see "Already solved, don't rebuild" above); `.delete()` is a no-op on all of them.
 
-- **Still not migrated to `MatVector`/vector-of-vectors conventions:** `split`/`merge` (`js_cv.cpp:194,333`, re-verified 2026-08-17 — still plain JS `Array` of `Mat`s). `HoughLines` (`js_imgproc.cpp:464`, re-verified 2026-08-17 — still requires a plain JS `Array` for `lines`, inconsistently with `HoughLinesP`/`HoughCircles`).
+- `split`/`merge`/`HoughLines` take `MatVector`/`Mat` like opencv.js (plain arrays still work).
 
 ### Different defaults / optionality (same call shape, different silent behavior)
 
-- **Default line type**: `circle`/`ellipse`/`line`/`putText` default to `cv::LINE_AA` (antialiased) in this project; native OpenCV/opencv.js default to `cv::LINE_8`. *(carried forward, not re-verified)*
-- **Default thickness for `circle`/`ellipse`**: defaults to `-1` (filled) here vs `1` (1px outline) in opencv.js/native OpenCV. *(carried forward, not re-verified)*
-- **`circle`/`ellipse` have no `shift` parameter**. *(carried forward, not re-verified)*
 - **`fillPoly` isn't independently callable** — merged with `polylines` into one dispatcher. *(carried forward, not re-verified)*
-- **`aruco.drawDetectedMarkers`'s default `borderColor`** is `{0,0,255}` (red-ish BGR) here vs opencv.js's `Scalar(0,255,0)` (green). *(re-verified this pass — `js_aruco.cpp:46,63` — still live)*
 - **`inpaint`'s `flags` argument is optional here** (defaults to `INPAINT_TELEA`), **required with no default in opencv.js.** *(re-verified this pass — `js_photo.cpp:180` — still live)* This project also adds a channel-count validation `TypeError` opencv.js doesn't have.
 - **`dnn.Net.setPreferableBackend` declares arity 0** even though `backendId` is effectively required. *(carried forward, not re-verified — no `js_dnn.cpp` commits since 2026-08-12)*
 - **`readNet`/`readNetFromTensorflow`/`readNetFromTFLite` don't expose OpenCV 5's `engine` parameter**. *(carried forward, not re-verified — no `js_dnn.cpp` commits since 2026-08-12)*
-- **`normalize` has no `mask` parameter**. *(carried forward, not re-verified)*
-- **`connectedComponents`/`connectedComponentsWithStats` require an extra mandatory `ccltype` argument with no default**. *(carried forward, not re-verified)*
 - **`mixChannels` accepts extra optional interleaved "count" arguments**. *(carried forward, not re-verified)*
-- **`DescriptorMatcher.match()` dispatches on `argc` rather than argument type**. *(carried forward, not re-verified)*
 
 ---
 

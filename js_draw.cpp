@@ -55,7 +55,7 @@ js_draw_circle(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst arg
   JSPointData<double> point;
   cv::Scalar color;
   bool antialias = true;
-  int i = 0, ret = -1, radius = 0, thickness = -1, line_type = cv::LINE_AA;
+  int i = 0, ret = -1, radius = 0, thickness = 1, line_type = cv::LINE_8, shift = 0;
 
   if(argc > i) {
     if(!js_is_noarray((dst = js_cv_inputoutputarray(ctx, argv[i]))))
@@ -103,8 +103,11 @@ js_draw_circle(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst arg
     }
   }
 
+  if(argc > i)
+    JS_ToInt32(ctx, &shift, argv[i++]);
+
   try {
-    cv::circle(dst, point, radius, color, thickness < 0 ? cv::FILLED : thickness, line_type);
+    cv::circle(dst, point, radius, color, thickness < 0 ? cv::FILLED : thickness, line_type, shift);
   } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
 
   return JS_UNDEFINED;
@@ -119,8 +122,8 @@ js_draw_ellipse(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst ar
   double angle = 0, start_angle = 0, end_angle = 0;
   JSColorData<double> color;
   bool antialias = true;
-  int thickness = -1;
-  int line_type = cv::LINE_AA;
+  int thickness = 1;
+  int line_type = cv::LINE_8, shift = 0;
 
   if(argc > i) {
     if(!js_is_noarray((dst = js_cv_inputoutputarray(ctx, argv[i]))))
@@ -177,8 +180,11 @@ js_draw_ellipse(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst ar
     }
   }
 
+  if(argc > i)
+    JS_ToInt32(ctx, &shift, argv[i++]);
+
   try {
-    cv::ellipse(dst, center, axes, angle, start_angle, end_angle, cv::Scalar(color), thickness < 0 ? cv::FILLED : thickness, line_type);
+    cv::ellipse(dst, center, axes, angle, start_angle, end_angle, cv::Scalar(color), thickness < 0 ? cv::FILLED : thickness, line_type, shift);
   } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
 
   return JS_UNDEFINED;
@@ -369,7 +375,7 @@ js_draw_line(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[
   JSColorData<uint8_t> color;
   cv::Scalar scalar;
   int thickness = 1;
-  bool antialias = true;
+  int32_t line_type = cv::LINE_8, shift = 0;
 
   if(argc > i) {
     if(!js_is_noarray((dst = js_cv_inputoutputarray(ctx, argv[i]))))
@@ -399,30 +405,17 @@ js_draw_line(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[
     js_value_to(ctx, argv[i++], thickness);
 
   if(argc > i) {
-    if(JS_IsBool(argv[i])) {
-      js_value_to(ctx, argv[i++], antialias);
-    } else {
-      int32_t type;
-      JS_ToInt32(ctx, &type, argv[i++]);
-      antialias = type == cv::LINE_AA;
-    }
+    if(JS_IsBool(argv[i]))
+      line_type = JS_ToBool(ctx, argv[i++]) ? cv::LINE_AA : cv::LINE_8;
+    else
+      JS_ToInt32(ctx, &line_type, argv[i++]);
   }
 
-#ifdef DEBUG_OUTPUT
-  printf("cv::line %i|%i -> %i|%i [%.0lf,%.0lf,%.0lf] %i %s\n",
-         points[0].x,
-         points[0].y,
-         points[1].x,
-         points[1].y,
-         scalar[0],
-         scalar[1],
-         scalar[2],
-         thickness,
-         antialias ? "true" : "false");
-#endif
+  if(argc > i)
+    JS_ToInt32(ctx, &shift, argv[i++]);
 
   try {
-    cv::line(dst, line.a, line.b, scalar, thickness, antialias ? cv::LINE_AA : cv::LINE_8);
+    cv::line(dst, line.a, line.b, scalar, thickness, line_type, shift);
   } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
 
   return JS_UNDEFINED;
@@ -582,7 +575,7 @@ js_draw_polylines(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst 
   JSInputOutputArray points;
   JSColorData<double> color = {0, 0, 0};
   bool is_closed = false;
-  int32_t thickness = -1, line_type = cv::LINE_AA;
+  int32_t thickness = 1, line_type = cv::LINE_8, shift = 0;
 
   if(argc > i) {
     if(!js_is_noarray((dst = js_cv_inputoutputarray(ctx, argv[i]))))
@@ -609,10 +602,13 @@ js_draw_polylines(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst 
       JS_ToInt32(ctx, &line_type, argv[i++]);
   }
 
+  if(argc > i)
+    JS_ToInt32(ctx, &shift, argv[i++]);
+
   // std::cerr << "polylines()" << " is_closed: " << is_closed << " color: " <<  (color) << " thickness: " << thickness << " line_type: " << line_type <<
   // std::endl;
   try {
-    cv::polylines(dst, points, is_closed, *reinterpret_cast<cv::Scalar const*>(&color), thickness, line_type);
+    cv::polylines(dst, points, is_closed, *reinterpret_cast<cv::Scalar const*>(&color), thickness, line_type, shift);
   } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
 
   return JS_UNDEFINED;
@@ -626,7 +622,7 @@ js_draw_rectangle(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst 
   JSPointData<double> points[2];
   JSColorData<uint8_t> color;
   cv::Scalar scalar;
-  int32_t thickness = 1, line_type = cv::LINE_AA;
+  int32_t thickness = 1, line_type = cv::LINE_8, shift = 0;
 
   if(argc > i) {
     if(!js_is_noarray((dst = js_cv_inputoutputarray(ctx, argv[i]))))
@@ -670,6 +666,9 @@ js_draw_rectangle(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst 
       JS_ToInt32(ctx, &line_type, argv[i++]);
   }
 
+  if(argc > i)
+    JS_ToInt32(ctx, &shift, argv[i++]);
+
   points[0].x = rect.x;
   points[0].y = rect.y;
   points[1].x = rect.x + rect.width;
@@ -677,7 +676,7 @@ js_draw_rectangle(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst 
 
   // printf("cv::rectangle %lf,%lf %lfx%lf [%.0lf,%.0lf,%.0lf,%.0lf]\n", rect.x, rect.y, rect.width, rect.height, scalar[0], scalar[1], scalar[2], scalar[3]);
   try {
-    cv::rectangle(dst, points[0], points[1], scalar, thickness, line_type);
+    cv::rectangle(dst, points[0], points[1], scalar, thickness, line_type, shift);
   } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
 
   return JS_UNDEFINED;
@@ -714,7 +713,7 @@ js_put_text(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]
   JSColorData<double> color;
   JSPointData<double> point;
   std::string text, font_name;
-  int32_t font_face = cv::FONT_HERSHEY_SIMPLEX, thickness = 1, line_type = cv::LINE_AA;
+  int32_t font_face = cv::FONT_HERSHEY_SIMPLEX, thickness = 1, line_type = cv::LINE_8;
   double font_scale = 1;
   bool bottomLeftOrigin = false;
 

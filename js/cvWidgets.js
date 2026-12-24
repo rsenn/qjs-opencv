@@ -27,7 +27,7 @@
  *   const surface = nvg ?? new CvSurface(canvasMat);
  */
 
-import { Mat, Size, Point, Rect, Scalar, rectangle, line, circle, putText, getTextSize, FONT_HERSHEY_SIMPLEX, FILLED } from 'opencv';
+import { Mat, Size, Point, Rect, Scalar, rectangle, line, circle, putText, getTextSize, FONT_HERSHEY_SIMPLEX, FILLED, LINE_AA } from 'opencv';
 
 const FILL = typeof FILLED === 'number' ? FILLED : -1;
 
@@ -80,15 +80,15 @@ export class CvSurface {
   }
 
   line(x1, y1, x2, y2, color = Palette.line, thickness = 1) {
-    line(this.mat, new Point(x1 | 0, y1 | 0), new Point(x2 | 0, y2 | 0), sc(color), thickness);
+    line(this.mat, new Point(x1 | 0, y1 | 0), new Point(x2 | 0, y2 | 0), sc(color), thickness, LINE_AA);
   }
 
   circle(cx, cy, r, color, fill = true) {
-    circle(this.mat, new Point(cx | 0, cy | 0), Math.max(1, r | 0), sc(color), fill ? FILL : 1);
+    circle(this.mat, new Point(cx | 0, cy | 0), Math.max(1, r | 0), sc(color), fill ? FILL : 1, LINE_AA);
   }
 
   text(str, x, y, color = Palette.text, scale = 0.5, thickness = 1) {
-    putText(this.mat, String(str), new Point(x | 0, y | 0), FONT_HERSHEY_SIMPLEX, scale, sc(color), thickness);
+    putText(this.mat, String(str), new Point(x | 0, y | 0), FONT_HERSHEY_SIMPLEX, scale, sc(color), thickness, LINE_AA);
   }
 
   textSize(str, scale = 0.5, thickness = 1) {

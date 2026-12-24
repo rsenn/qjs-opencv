@@ -50,4 +50,21 @@ tests({
     cv.normalize(src, dst, 0, 255, cv.NORM_MINMAX, -1, cv.matFromArray(1, 3, cv.CV_8U, [1, 1, 0]));
     eq(Array.from(dst.data).join(), '0,255,0');
   },
+  'drawing defaults: 1px outline, LINE_8, shift'() {
+    const img = cv.Mat.zeros(21, 21, cv.CV_8U);
+    const gray = () => Array.from(img.data).filter(v => v != 0 && v != 255).length;
+
+    cv.circle(img, new cv.Point(10, 10), 8, new cv.Scalar(255));
+    eq(img.ucharAt(10, 10), 0);
+    eq(gray(), 0);
+    cv.ellipse(img, new cv.Point(10, 10), new cv.Size(5, 3), 0, 0, 360, new cv.Scalar(255));
+    eq(img.ucharAt(10, 10), 0);
+    cv.line(img, new cv.Point(0, 0), new cv.Point(20, 7), new cv.Scalar(255));
+    eq(gray(), 0);
+
+    img.setTo(0);
+    cv.circle(img, new cv.Point(20, 20), 8, new cv.Scalar(255), -1, cv.LINE_8, 1);
+    eq(img.ucharAt(10, 10), 255);
+    eq(img.ucharAt(20, 20), 0);
+  },
 });
