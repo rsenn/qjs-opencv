@@ -127,6 +127,7 @@ const PLANS = {
   palette: () => [['read', 50], ['palette', 50]],
   info: () => [['read', 100]],
   clip: () => [['read', 30], ['clip', 50], ['write', 20]],
+  alpha: () => [['read', 30], ['alpha', 50], ['write', 20]],
   cutpoly: () => [['read', 30], ['cutpoly', 50], ['write', 20]],
   edgemap: () => [['read', 30], ['edges', 60], ['write', 10]],
   capabilities: () => [['probe', 100]],
@@ -139,7 +140,12 @@ const USAGE = `opencv-imgproc.js <command> [options]
   capabilities [--no-probe]
   info    --in FILE
   palette --in FILE [--count 12] [--dist cube|cie76|cie94|kmeans] [--hsv]
-  clip    --in FILE --out FILE --polygon JSON [--invert] [--supersample 4]
+  clip    --in FILE --out FILE (--polygon JSON | --path SVGPATH | --mask FILE)
+          [--units px|norm|box] [--box x,y,w,h] [--matrix a,b,c,d,e,f]
+          [--fill-rule nonzero|evenodd] [--mode intersect|replace|add|subtract]
+          [--grow px] [--feather px] [--invert] [--supersample 4]
+  alpha   --in FILE --out FILE --mask FILE [--mode ...] [--grow px]
+          [--feather px] [--invert]
   cutpoly --in FILE --out FILE --polygon JSON [--mask-out FILE] [--feather 0.0008]
           [--supersample 4]   (normalised 0..1 outlines, even-odd, feathered, RGBA cut)
   edgemap --in FILE --out EDGES.png [--size 640] [--clahe-clip 3] [--clahe-tiles 8]
@@ -178,7 +184,7 @@ spec: doc/opencv-imgproc.md`;
 
 const BOOLS = new Set(['trim', 'invert', 'hsv', 'probe', 'help', 'progress', 'masksOnly']);
 const LISTS = new Set(['point', 'fg', 'bg']);
-const NUMS = new Set(['previewSize', 'viewSize', 'candidates', 'count', 'supersample', 'minArea', 'feather', 'size', 'claheClip', 'claheTiles', 'detectorWeight', 'trimPad', 'outlineEpsilon', 'edgeBand', 'edgeStrength', 'maxPixels', 'workSize', 'seed', 'png', 'softSlope', 'guideRadius', 'guideEps', 'contrast', 'groupGap', 'outlineGrow', 'outlineSmooth', 'outlineVertices']);
+const NUMS = new Set(['previewSize', 'viewSize', 'candidates', 'count', 'supersample', 'minArea', 'feather', 'size', 'claheClip', 'claheTiles', 'detectorWeight', 'trimPad', 'outlineEpsilon', 'edgeBand', 'edgeStrength', 'maxPixels', 'workSize', 'seed', 'png', 'softSlope', 'guideRadius', 'guideEps', 'contrast', 'grow', 'groupGap', 'outlineGrow', 'outlineSmooth', 'outlineVertices']);
 
 const camel = k => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 
@@ -2070,40 +2076,309 @@ function cmdPalette(opts) {
   return { ok: true, command: 'palette', space: hsv ? 'hsv' : 'bgr', input: { width: w, height: h, channels: img.channels }, colors: colors.map(c => (hsv ? [c[0], c[1], c[2]] : hex(c))) };
 }
 
-function cmdClip(opts) {
-  checkOutPath(opts.out);
+// SVG path data (spec 7.2, without arcs) as subpaths of segments: a segment is
+// [p0, p1] or the four points of a cubic
+function parsePath(d) {
+  const re = /[\s,]*(?:([A-Za-z])|([+-]?(?:\d*\.\d+|\d+\.?)(?:[eE][+-]?\d+)?))/y;
+  const tokens = [];
 
-  const img = readImage(opts.in, opts.maxPixels);
-  const { bgr, width: w, height: h } = img;
-  const alpha = img.alpha ?? new cv.Mat(h, w, cv.CV_8UC1, new cv.Scalar(255));
-  let polys;
+  d = String(d).replace(/[\s,]+$/, '');
 
-  try {
-    polys = JSON.parse(opts.polygon ?? fail('E_USAGE', '--polygon required'));
-  } catch(e) {
-    if(e instanceof Fail) throw e;
+  while(re.lastIndex < d.length) {
+    const at = re.lastIndex;
+    const m = re.exec(d);
 
-    fail('E_BAD_SHAPE', 'polygon is not valid JSON');
+    if(!m) fail('E_BAD_SHAPE', 'bad path data at offset ' + at, { offset: at });
+
+    tokens.push({ cmd: m[1], num: m[2] === undefined ? undefined : Number(m[2]), at });
   }
 
-  // supersampled fill, area-downsampled for anti-aliased edges
-  progress.stage('clip', 'rasterising the polygon');
+  const subpaths = [];
+  let segs, cmd, i = 0;
+  let cur = [0, 0], start = [0, 0], lastC, lastQ;
+  let moved = false;
 
-  const ss = Math.max(1, Math.min(8, opts.supersample || 4));
-  const big = new cv.Mat(h * ss, w * ss, cv.CV_8UC1, new cv.Scalar(0));
-  const scale = p => [p[0] * ss, p[1] * ss];
+  const bad = (what, at = tokens[i]?.at ?? d.length) => fail('E_BAD_SHAPE', what + ' at offset ' + at, { offset: at });
+  const num = () => (tokens[i]?.num === undefined ? bad('number expected') : tokens[i++].num);
+  const point = rel => {
+    const x = num(), y = num();
 
-  if(!Array.isArray(polys) || polys.length < 3) fail('E_BAD_SHAPE', 'polygon needs at least 3 points');
-  if(!polys.flat(2).every(Number.isFinite)) fail('E_BAD_SHAPE', 'polygon has a non-finite coordinate');
+    return rel ? [cur[0] + x, cur[1] + y] : [x, y];
+  };
+  const mirror = c => (c ? [2 * cur[0] - c[0], 2 * cur[1] - c[1]] : cur);
+  const open = () => {
+    if(!segs) subpaths.push((segs = []));
+  };
+  const line = p => {
+    open();
+    segs.push([cur, p]);
+    cur = p;
+  };
+  const cubic = (c1, c2, p) => {
+    open();
+    segs.push([cur, c1, c2, p]);
+    cur = p;
+  };
+  const quad = (q, p) => cubic([cur[0] + (2 / 3) * (q[0] - cur[0]), cur[1] + (2 / 3) * (q[1] - cur[1])], [p[0] + (2 / 3) * (q[0] - p[0]), p[1] + (2 / 3) * (q[1] - p[1])], p);
 
-  for(const poly of Array.isArray(polys[0][0]) ? polys : [polys]) cv.fillPoly(big, [poly.map(scale)], [255]);
+  while(i < tokens.length) {
+    if(tokens[i].cmd) cmd = tokens[i++].cmd;
+    else if(!cmd || cmd == 'Z' || cmd == 'z') bad('command expected');
 
-  const mask = resizeTo(big, w, h, cv.INTER_AREA);
+    const rel = cmd >= 'a';
+    let c1 = null, q = null;
 
-  if(opts.invert) cv.bitwise_not(mask, mask);
+    if(!moved && cmd.toUpperCase() != 'M') bad('path must start with M', 0);
 
-  // intersect with any alpha the input already had
-  cv.multiply(alpha, mask, alpha, 1 / 255);
+    switch (cmd.toUpperCase()) {
+      case 'M':
+        cur = start = point(rel);
+        segs = null;
+        cmd = rel ? 'l' : 'L'; // further pairs are lines
+        moved = true;
+        break;
+      case 'L':
+        line(point(rel));
+        break;
+      case 'H': {
+        const x = num();
+
+        line([rel ? cur[0] + x : x, cur[1]]);
+        break;
+      }
+      case 'V': {
+        const y = num();
+
+        line([cur[0], rel ? cur[1] + y : y]);
+        break;
+      }
+      case 'C': {
+        const a = point(rel), b = point(rel), p = point(rel);
+
+        cubic(a, b, p);
+        c1 = b;
+        break;
+      }
+      case 'S': {
+        const a = mirror(lastC), b = point(rel), p = point(rel);
+
+        cubic(a, b, p);
+        c1 = b;
+        break;
+      }
+      case 'Q': {
+        const a = point(rel), p = point(rel);
+
+        quad(a, p);
+        q = a;
+        break;
+      }
+      case 'T': {
+        const a = mirror(lastQ), p = point(rel);
+
+        quad(a, p);
+        q = a;
+        break;
+      }
+      case 'Z':
+        cur = start;
+        segs = null;
+        break;
+      default:
+        bad('unsupported command ' + cmd, tokens[i - 1].at);
+    }
+
+    lastC = c1;
+    lastQ = q;
+  }
+
+  return subpaths;
+}
+
+// append the flattened cubic (without its first point), 0.25 px tolerance
+function flattenCubic(out, p0, p1, p2, p3, depth = 0) {
+  const dx = p3[0] - p0[0], dy = p3[1] - p0[1];
+  const len = Math.hypot(dx, dy);
+  const dist = p => (len > 1e-9 ? Math.abs((p[0] - p0[0]) * dy - (p[1] - p0[1]) * dx) / len : Math.hypot(p[0] - p0[0], p[1] - p0[1]));
+
+  if(depth >= 16 || (dist(p1) <= 0.25 && dist(p2) <= 0.25)) {
+    out.push(p3);
+    return;
+  }
+
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const a = mid(p0, p1), b = mid(p1, p2), c = mid(p2, p3);
+  const ab = mid(a, b), bc = mid(b, c), m = mid(ab, bc);
+
+  flattenCubic(out, p0, a, ab, m, depth + 1);
+  flattenCubic(out, m, bc, c, p3, depth + 1);
+}
+
+// "a,b,c" or [a,b,c] of n finite numbers
+function numberList(value, n, name) {
+  const a = typeof value == 'string' ? value.split(/[\s,]+/).filter(x => x).map(Number) : value;
+
+  if(!Array.isArray(a) || a.length != n || !a.every(Number.isFinite)) fail('E_USAGE', '--' + name + ' needs ' + n + ' numbers');
+
+  return a;
+}
+
+// shape coordinates to image pixels: units first, then the matrix
+function shapeTransform(opts, w, h) {
+  const units = opts.units ?? 'px';
+  let unit;
+
+  if(units == 'px') unit = p => p;
+  else if(units == 'norm') unit = ([x, y]) => [x * w, y * h];
+  else if(units == 'box') {
+    const [bx, by, bw, bh] = opts.box === undefined ? [0, 0, 1000, 1000] : numberList(opts.box, 4, 'box');
+
+    if(!(bw > 0 && bh > 0)) fail('E_USAGE', '--box needs a positive size');
+
+    unit = ([x, y]) => [((x - bx) / bw) * w, ((y - by) / bh) * h];
+  } else fail('E_USAGE', 'unknown --units ' + units);
+
+  if(opts.matrix === undefined) return unit;
+
+  const [a, b, c, d, e, f] = numberList(opts.matrix, 6, 'matrix');
+
+  return p => {
+    const [x, y] = unit(p);
+
+    return [a * x + c * y + e, b * x + d * y + f];
+  };
+}
+
+// --polygon or --path as closed outlines in image pixels
+function shapeOutlines(opts, w, h) {
+  const t = shapeTransform(opts, w, h);
+  let outlines;
+
+  if(opts.path !== undefined) {
+    outlines = parsePath(opts.path).map(segs => {
+      const out = [t(segs[0][0])];
+
+      for(const seg of segs) seg.length == 2 ? out.push(t(seg[1])) : flattenCubic(out, ...seg.map(t));
+
+      return out;
+    });
+  } else {
+    let polys;
+
+    try {
+      polys = typeof opts.polygon == 'string' ? JSON.parse(opts.polygon) : opts.polygon;
+    } catch(e) {
+      fail('E_BAD_SHAPE', 'polygon is not valid JSON');
+    }
+
+    if(!Array.isArray(polys) || !polys.length) fail('E_BAD_SHAPE', 'polygon needs at least 3 points');
+    if(!Array.isArray(polys[0]?.[0])) polys = [polys];
+    if(!polys.every(p => Array.isArray(p) && p.every(q => Array.isArray(q) && q.length >= 2))) fail('E_BAD_SHAPE', 'every outline needs [x,y] points');
+
+    outlines = polys.map(p => p.map(t));
+  }
+
+  if(!outlines.length || outlines.some(p => p.length < 3)) fail('E_BAD_SHAPE', 'every outline needs at least 3 points');
+  if(!outlines.every(p => p.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1])))) fail('E_BAD_SHAPE', 'shape has a non-finite coordinate');
+  if(outlines.reduce((n, p) => n + p.length, 0) > 200000) fail('E_TOO_LARGE', 'shape has too many vertices');
+
+  return outlines;
+}
+
+// scanline fill at ss times the size, then area-downsampled: exact nonzero and even-odd
+function rasterise(outlines, w, h, fillRule, supersample, maxPixels = 64000000) {
+  if(fillRule != 'nonzero' && fillRule != 'evenodd') fail('E_USAGE', 'unknown --fill-rule ' + fillRule);
+
+  let ss = Math.max(1, Math.min(8, Math.round(supersample || 4)));
+
+  while(ss > 1 && w * h * ss * ss > maxPixels) ss--;
+
+  const bw = w * ss, bh = h * ss;
+  const rows = Array.from({ length: bh }, () => []);
+
+  for(const poly of outlines)
+    for(let i = 0; i < poly.length; i++) {
+      const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % poly.length];
+
+      if(y0 == y1) continue;
+
+      const top = Math.min(y0, y1), bottom = Math.max(y0, y1);
+      const last = Math.min(bh, Math.ceil(bottom * ss - 0.5));
+
+      for(let j = Math.max(0, Math.ceil(top * ss - 0.5)); j < last; j++) rows[j].push([x0 + (((j + 0.5) / ss - y0) / (y1 - y0)) * (x1 - x0), y1 > y0 ? 1 : -1]);
+    }
+
+  const big = new cv.Mat(bh, bw, cv.CV_8UC1, new cv.Scalar(0));
+  const data = big.data;
+  const column = x => Math.max(0, Math.min(bw, Math.ceil(x * ss - 0.5)));
+
+  rows.forEach((crossings, j) => {
+    let winding = 0;
+
+    crossings.sort((a, b) => a[0] - b[0]);
+
+    for(let k = 0; k + 1 < crossings.length; k++) {
+      winding += crossings[k][1];
+
+      if(fillRule == 'nonzero' ? winding : winding & 1) data.fill(255, j * bw + column(crossings[k][0]), j * bw + column(crossings[k + 1][0]));
+    }
+  });
+
+  return resizeTo(big, w, h, cv.INTER_AREA);
+}
+
+// a grey mask image at the size of the input
+function readMask(file, w, h) {
+  let m;
+
+  try {
+    m = cv.imdecode(toU8(fs.readFileSync(file)), cv.IMREAD_GRAYSCALE);
+  } catch(e) {}
+
+  if(!m || m.empty()) fail('E_INPUT', 'cannot read mask ' + file);
+  if(Math.abs(m.cols / m.rows / (w / h) - 1) > 0.01) fail('E_MASK_SIZE', 'mask is ' + m.cols + 'x' + m.rows + ', the image ' + w + 'x' + h);
+
+  return m.cols == w && m.rows == h ? m : resizeTo(m, w, h, m.cols > w ? cv.INTER_AREA : cv.INTER_LINEAR);
+}
+
+// grow, feather and invert the mask, then combine it with the image's alpha and write
+function writeMasked(command, opts, img, mask) {
+  const { bgr, width: w, height: h } = img;
+  const mode = opts.mode ?? 'intersect';
+  const grow = Math.round(opts.grow || 0);
+  const alpha = img.alpha ?? new cv.Mat(h, w, cv.CV_8UC1, new cv.Scalar(255));
+
+  if(grow) {
+    const n = 2 * Math.abs(grow) + 1;
+    const out = new cv.Mat();
+
+    (grow > 0 ? cv.dilate : cv.erode)(mask, out, cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(n, n)));
+    mask = out;
+  }
+
+  if(opts.feather > 0) {
+    const out = new cv.Mat();
+
+    cv.GaussianBlur(mask, out, new cv.Size(0, 0), opts.feather);
+    mask = out;
+  }
+
+  if(opts.invert) {
+    const out = new cv.Mat();
+
+    cv.bitwise_not(mask, out);
+    mask = out;
+  }
+
+  if(mode == 'replace') mask.copyTo(alpha);
+  else if(mode == 'intersect') cv.multiply(alpha, mask, alpha, 1 / 255);
+  else if(mode == 'add') cv.max(alpha, mask, alpha);
+  else if(mode == 'subtract') {
+    const keep = new cv.Mat();
+
+    cv.bitwise_not(mask, keep);
+    cv.multiply(alpha, keep, alpha, 1 / 255);
+  } else fail('E_USAGE', 'unknown --mode ' + mode);
 
   const out = new cv.Mat();
 
@@ -2111,7 +2386,42 @@ function cmdClip(opts) {
   progress.stage('write', 'writing ' + path.basename(opts.out));
   writeFile(opts.out, encode(opts.out, out, opts));
 
-  return { ok: true, command: 'clip', input: { width: w, height: h, channels: img.channels }, output: { path: opts.out, hasAlpha: true }, mask: { coverage: cv.countNonZero(alpha) / (w * h) } };
+  return { ok: true, command, input: { width: w, height: h, channels: img.channels }, output: { path: opts.out, hasAlpha: true }, mask: { coverage: cv.countNonZero(alpha) / (w * h) } };
+}
+
+function cmdClip(opts) {
+  checkOutPath(opts.out);
+
+  const given = ['polygon', 'path', 'mask'].filter(k => opts[k] !== undefined);
+
+  if(given.length != 1) fail('E_USAGE', 'clip needs one of --polygon, --path, --mask');
+
+  const img = readImage(opts.in, opts.maxPixels);
+  const { width: w, height: h } = img;
+
+  progress.stage('clip', 'rasterising the shape');
+
+  let mask;
+
+  if(opts.mask !== undefined) mask = readMask(opts.mask, w, h);
+  else {
+    mask = rasterise(shapeOutlines(opts, w, h), w, h, opts.fillRule ?? 'nonzero', opts.supersample, opts.maxPixels);
+
+    if(cv.countNonZero(mask) == 0) fail('E_BAD_SHAPE', 'the shape covers no pixel');
+  }
+
+  return writeMasked('clip', opts, img, mask);
+}
+
+function cmdAlpha(opts) {
+  checkOutPath(opts.out);
+  if(opts.mask === undefined) fail('E_USAGE', '--mask required');
+
+  const img = readImage(opts.in, opts.maxPixels);
+
+  progress.stage('alpha', 'applying the mask');
+
+  return writeMasked('alpha', opts, img, readMask(opts.mask, img.width, img.height));
 }
 
 /* cutpoly: cut the photo along a finished polygon, e.g. the editor's magnetic lasso.
@@ -2582,7 +2892,7 @@ function cmdCapabilities(opts) {
 
 /* main */
 
-const COMMANDS = { cutout: cmdCutout, prepare: cmdPrepare, segment: cmdSegment, clip: cmdClip, cutpoly: cmdCutpoly, edgemap: cmdEdgemap, palette: cmdPalette, info: cmdInfo, capabilities: cmdCapabilities };
+const COMMANDS = { cutout: cmdCutout, prepare: cmdPrepare, segment: cmdSegment, clip: cmdClip, alpha: cmdAlpha, cutpoly: cmdCutpoly, edgemap: cmdEdgemap, palette: cmdPalette, info: cmdInfo, capabilities: cmdCapabilities };
 
 function main() {
   let result;

@@ -793,6 +793,14 @@ when the weights are missing).
 - Memory: the heavy float stages run strip-wise; a 12 MP photo takes 5.3 s and
   1.1 GB, a 1 MP photo about 1 s and 0.4 GB.
 
+### 15.2b `clip` and `alpha` (2026-12-24)
+
+- `clip` takes exactly one of `--polygon`, `--path`, `--mask`, with `--units`, `--box`, `--matrix`,
+  `--fill-rule` (default `nonzero`), `--mode`, `--grow`, `--feather`, `--invert` and `--supersample` as in S5.2.
+  The shape is filled by the tool's own scanline rasteriser, not by `fillPoly`.
+- `alpha` as in S5.3.
+- Not done: SVG arcs (`A`/`a`, optional in S7.2) are `E_BAD_SHAPE`.
+
 ### 15.3 `prepare` and `segment` (Mode B)
 
 - **Models:** `--model mobilesam` (default) or `sam`.

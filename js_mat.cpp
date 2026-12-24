@@ -1254,6 +1254,23 @@ js_mat_typed_ptr(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst a
 
   // Calculate byte offset for the row
   size_t byte_offset = row * m->step[0];
+  size_t length = m->cols * m->channels();
+
+  /* like opencv.js, ptr(row, col) starts at that element and holds its channels only */
+  if(argc >= 2) {
+    uint32_t col = 0;
+
+    if(JS_ToUint32(ctx, &col, argv[1]))
+      return JS_EXCEPTION;
+
+    if(col >= (uint32_t)m->cols) {
+      JS_FreeValue(ctx, buf);
+      return JS_ThrowRangeError(ctx, "Column %u out of bounds (mat has %d columns)", col, m->cols);
+    }
+
+    byte_offset += col * m->elemSize();
+    length = m->channels();
+  }
 
   // Get the typed array view based on the magic type
   // For 2D matrices, return a view of one row
@@ -1261,37 +1278,30 @@ js_mat_typed_ptr(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst a
   JSValue result;
   switch(magic) {
     case MAT_TYPED_PTR_CHAR: {
-      size_t length = m->cols * m->channels();
       result = js_typedarray<int8_t>::from_buffer(ctx, buf, byte_offset, length);
       break;
     }
     case MAT_TYPED_PTR_UCHAR: {
-      size_t length = m->cols * m->channels();
       result = js_typedarray<uint8_t>::from_buffer(ctx, buf, byte_offset, length);
       break;
     }
     case MAT_TYPED_PTR_SHORT: {
-      size_t length = m->cols * m->channels();
       result = js_typedarray<int16_t>::from_buffer(ctx, buf, byte_offset, length);
       break;
     }
     case MAT_TYPED_PTR_USHORT: {
-      size_t length = m->cols * m->channels();
       result = js_typedarray<uint16_t>::from_buffer(ctx, buf, byte_offset, length);
       break;
     }
     case MAT_TYPED_PTR_INT: {
-      size_t length = m->cols * m->channels();
       result = js_typedarray<int32_t>::from_buffer(ctx, buf, byte_offset, length);
       break;
     }
     case MAT_TYPED_PTR_FLOAT: {
-      size_t length = m->cols * m->channels();
       result = js_typedarray<float>::from_buffer(ctx, buf, byte_offset, length);
       break;
     }
     case MAT_TYPED_PTR_DOUBLE: {
-      size_t length = m->cols * m->channels();
       result = js_typedarray<double>::from_buffer(ctx, buf, byte_offset, length);
       break;
     }

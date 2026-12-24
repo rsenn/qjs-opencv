@@ -96,4 +96,14 @@ tests({
       eq(/non-free|NONFREE/i.test(e.message), true);
     }
   },
+  'ucharPtr(row, col) is one element, ucharPtr(row) the row'() {
+    const m = cv.matFromArray(2, 3, cv.CV_8UC3, [...Array(18).keys()]);
+
+    eq(m.ucharPtr(1).length, 9);
+    eq(m.ucharPtr(1, 2).length, 3);
+    eq(m.ucharPtr(1, 2)[0], 15);
+
+    m.ucharPtr(0, 1)[2] = 99;
+    eq(m.ucharAt(0, 5), 99);
+  },
 });

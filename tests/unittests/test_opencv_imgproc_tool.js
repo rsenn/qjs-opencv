@@ -84,6 +84,49 @@ function discIoU(alpha, offset = { x: 0, y: 0 }) {
 }
 
 tests({
+  'clip: svg path, fill rules, units and matrix'() {
+    const out = path.join(dir, 'path.png');
+    const alphaAt = (x, y) => cv.imread(out, cv.IMREAD_UNCHANGED).ucharPtr(y, x)[3];
+    // two squares wound the same way: a hole with evenodd only
+    const rings = "'M100 100 h200 v200 h-200 z M150 150 h100 v100 h-100 Z'";
+
+    strictEq(run(`clip --in ${photo} --out ${out} --path ${rings}`).code, 0);
+    strictEq(alphaAt(200, 200), 255);
+    strictEq(run(`clip --in ${photo} --out ${out} --path ${rings} --fill-rule evenodd`).code, 0);
+    strictEq(alphaAt(200, 200), 0);
+    strictEq(alphaAt(120, 120), 255);
+
+    // the whole image as a curve-sided box in node space, then moved by a matrix
+    const r = run(`clip --in ${photo} --out ${out} --units box --path 'M0 0 C300 0 700 0 1000 0 V1000 H0 Z' --matrix 1,0,0,1,320,0`);
+
+    strictEq(r.code, 0);
+    strictEq(alphaAt(100, 100), 0);
+    strictEq(alphaAt(400, 100), 255);
+    assert(Math.abs(r.result.mask.coverage - 0.5) < 0.01);
+
+    const bad = run(`clip --in ${photo} --out ${out} --path 'M0 0 L10'`);
+
+    strictEq(bad.code, 6);
+    strictEq(bad.result.error.code, 'E_BAD_SHAPE');
+  },
+  'alpha: mask, modes and size check'() {
+    const mask = path.join(dir, 'mask.png');
+    const out = path.join(dir, 'alpha.png');
+    const m = new cv.Mat(240, 320, cv.CV_8UC1, new cv.Scalar(0));
+
+    cv.rectangle(m, new cv.Point(0, 0), new cv.Point(159, 239), new cv.Scalar(255), -1);
+    cv.imwrite(mask, m);
+
+    const r = run(`alpha --in ${photo} --out ${out} --mask ${mask}`);
+
+    strictEq(r.code, 0);
+    assert(Math.abs(r.result.mask.coverage - 0.5) < 0.01);
+    strictEq(run(`alpha --in ${out} --out ${out} --mask ${mask} --invert --mode add`).result.mask.coverage, 1);
+    assert(run(`alpha --in ${photo} --out ${out} --mask ${mask} --grow 20`).result.mask.coverage > 0.52);
+
+    cv.imwrite(mask, new cv.Mat(100, 100, cv.CV_8UC1, new cv.Scalar(255)));
+    strictEq(run(`alpha --in ${photo} --out ${out} --mask ${mask}`).code, 7);
+  },
   'help is one result event'() {
     const r = run('--help');
 
