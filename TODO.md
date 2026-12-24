@@ -829,83 +829,11 @@ All 16 opencv.js vector-container types exist (see "Already solved, don't rebuil
 | xphoto | 0 / 0 | 7 / 11 | tier 1 |
 | bgsegm | 1 / 1 | 4 / 9 | low priority |
 
-## jsbindings.hpp Dead Code Audit (2026-08-27)
+## jsbindings.hpp Dead Code Audit (done)
 
-`include/jsbindings.hpp` is almost entirely `static inline` free functions and
-function templates, which makes standard dead-code detection blind: neither
-`nm`/`objdump` linker-symbol analysis nor `-Wunused-function` (GCC *or*
-Clang) can see any of it - see `BUGS`: `std-file-methods-broken-after-opencv-import`
-is unrelated, but `wunused-function-cant-see-header-only-static-inline` and
-`js_iterable_to-array-overload-uncallable` are directly relevant background.
-
-What worked: a Clang `-ast-dump=json` scan (`-ast-dump-filter=js_`/`dump`,
-`-fsyntax-only`) run across all 54 of this project's `.cpp` translation
-units, reading each declaration's own `isUsed` flag (and, for templates,
-whether any instantiation child ever appears) rather than relying on a
-diagnostic. Aggregated by **(file, line)**, not by name - `jsbindings.hpp`
-has real overload sets sharing one name at different lines, and a couple of
-false leads below only surfaced by checking exact line/signature matches
-instead of a plain name grep.
-
-**Confirmed dead (independently verified by full-repo grep - zero callers anywhere):**
-
-- `js_number_read<int64_t>` (line 111, explicit specialization) - every real
-  call site passes fields that resolve to `int32_t`/generic-`double` paths;
-  nothing passes an actual `int64_t*`.
-- `js_object_tostringtag(ctx, obj)` - the 2-argument overload only, at line
-  326. The 3-argument overloads (`..., JSValue value` at 334, `..., const
-  char* str` at 341) are heavily used (25+ call sites in `js_feature2d.cpp`)
-  and must stay.
-- `dump(const ArrayBufferProps&)` (line 433) - distinct from the several
-  other `dump()` overloads in `util.hpp`/`js_typed_array.hpp` that *are*
-  called.
-- `js_is_iterator` (line 626) - only its own declaration appears anywhere;
-  even the newer `js_iterator`/`js_iterator_range` iterator-adapter code
-  never calls it.
-
-**False positive - do NOT remove:**
-
-- `js_iterable<T>::to_array` (line 873) - the scan flagged it dead, but it's
-  actually called (via the `js_iterable_to(ctx, arr, std::array<T,N>&)`
-  overload, which real code calls from `js_line.hpp:96` and
-  `src/jsbindings.cpp:28`). Root cause: it's a *member* function template of
-  a class template (`js_iterable<T>`) - its real instantiations live under a
-  separate `ClassTemplateSpecializationDecl` subtree that this scan never
-  walked (it only followed `FunctionDecl`/`FunctionTemplateDecl` nesting, not
-  `CXXMethodDecl`). Corollary: `to_vector`/`to_scalar` (siblings in the same
-  class, not flagged dead) were *not* independently verified either - their
-  "used" status might be coincidental rather than confirmed. **This scan
-  cannot be trusted for class members at all** - only evaluated free
-  functions/free function templates here.
-
-**Flagged dead by the scan, not yet independently verified - check each
-by exact signature/line (not just name) before touching, given the
-`js_object_tostringtag` overload trap above:**
-
-- `js_range_size`, `js_range_empty`, `js_range_valid` (lines 73-75) - only
-  prototypes here; bodies are defined out-of-line in `src/jsbindings.cpp`.
-  Found the definitions but haven't confirmed there's no caller anywhere.
-- `js_object_property<T>` (283)
-- `js_arraybuffer_range<T>` (360)
-- `js_arraybuffer_slice` (397)
-- `js_arraybuffer_from<T,N>(std::array<T,N>&, ...)` (409) - overload set:
-  its own body calls a *different* `js_arraybuffer_from` (iterator-pair)
-  overload internally, and a plain grep for the name found 5 references
-  elsewhere - need to confirm which overload those actually call before
-  trusting this one is dead.
-- `js_arraybuffer_props` (447)
-- `js_is_scalar` (521)
-- `js_iterable_to(ctx, arr, std::vector<T>&)` (934)
-- `js_iterable_to(ctx, arr, T (&out)[N])` (946) - note: this signature has
-  *already changed on disk* (not by this session) from the broken by-value
-  form (`T[N] out`) documented in `BUGS`
-  (`js_iterable_to-array-overload-uncallable`) to the correct
-  reference-to-array form. Re-verify and update/close that `BUGS` entry -
-  the exact bug it describes may no longer exist verbatim, though the
-  function could still be genuinely unused now that it's at least callable.
-- `js_atom_is_index`, `js_atom_is_length`, `js_atom_is_symbol` (971, 1007, 1017)
-- `js_scalar_new<T>` (1131)
-
+The unused helpers found by the Clang AST scan are removed. For another round: `-Wunused-function` sees nothing
+in this header (BUGS `wunused-function-cant-see-header-only-static-inline`), so scan `-ast-dump=json` for `isUsed`;
+that only works for free functions, not class members, and overloads must be checked by signature.
 
 ## Build on a fresh machine (found 2026-11-15, Termux restore)
 

@@ -72,10 +72,6 @@ static inline JSAtom js_symbol_atom(JSContext*, const char*);
 static inline JSAtom js_symbol_for_atom(JSContext*, const char*);
 static inline JSValue js_iterable_function(JSContext*, JSValueConst);
 int js_range_read(JSContext* ctx, JSValueConst value, cv::Range* range);
-int js_range_size(JSContext* ctx, JSValueConst value);
-bool js_range_empty(JSContext* ctx, JSValueConst value);
-bool js_range_valid(JSContext* ctx, JSValueConst value);
-
 static inline BOOL
 js_is_nullish(JSValueConst val) {
   return JS_IsNull(val) || JS_IsUndefined(val);
@@ -106,12 +102,6 @@ template<>
 inline int
 js_number_read<uint32_t>(JSContext* ctx, JSValueConst num, uint32_t* out) {
   return !JS_ToUint32(ctx, out, num);
-}
-
-template<>
-inline int
-js_number_read<int64_t>(JSContext* ctx, JSValueConst num, int64_t* out) {
-  return !JS_ToInt64(ctx, out, num);
 }
 
 template<class T>
@@ -280,18 +270,6 @@ js_object_tostring(JSContext* ctx, JSValueConst value) {
   return js_object_tostring2(ctx, method, value);
 }
 
-template<class T>
-static inline T
-js_object_property(JSContext* ctx, JSValue this_val, const char* prop) {
-  JSValue value = JS_GetPropertyStr(ctx, this_val, prop);
-  T ret;
-
-  js_value_to(ctx, value, ret);
-  JS_FreeValue(ctx, value);
-
-  return ret;
-}
-
 static inline int
 js_object_is(JSContext* ctx, JSValueConst value, const char* cmp) {
   BOOL ret = FALSE;
@@ -317,19 +295,19 @@ js_object_classname(JSContext* ctx, JSValueConst value) {
   return ret;
 }
 
-static inline void
-js_object_inspect(JSContext* ctx, JSValueConst obj, JSCFunction* func) {
-  JSAtom inspect_symbol = js_symbol_for_atom(ctx, "quickjs.inspect.custom");
-  JS_DefinePropertyValue(ctx, obj, inspect_symbol, JS_NewCFunction(ctx, func, "inspect", 1), JS_PROP_CONFIGURABLE | JS_PROP_WRITABLE);
-  JS_FreeAtom(ctx, inspect_symbol);
-}
-
 static inline JSValue
 js_object_tostringtag(JSContext* ctx, JSValueConst obj) {
   JSAtom tostringtag_symbol = js_symbol_atom(ctx, "toStringTag");
   JSValue ret = JS_GetProperty(ctx, obj, tostringtag_symbol);
   JS_FreeAtom(ctx, tostringtag_symbol);
   return ret;
+}
+
+static inline void
+js_object_inspect(JSContext* ctx, JSValueConst obj, JSCFunction* func) {
+  JSAtom inspect_symbol = js_symbol_for_atom(ctx, "quickjs.inspect.custom");
+  JS_DefinePropertyValue(ctx, obj, inspect_symbol, JS_NewCFunction(ctx, func, "inspect", 1), JS_PROP_CONFIGURABLE | JS_PROP_WRITABLE);
+  JS_FreeAtom(ctx, inspect_symbol);
 }
 
 static inline void
@@ -411,17 +389,6 @@ js_arraybuffer_from(JSContext* ctx, const Ptr& begin, const Ptr& end, JSValueCon
   return js_arraybuffer_from(ctx, begin, end, js_arraybuffer_free, obj);
 }
 
-static inline JSValue
-js_arraybuffer_slice(JSContext* ctx, JSValueConst value, size_t from, size_t to) {
-  uint8_t* buf;
-  size_t len;
-
-  if(!(buf = JS_GetArrayBuffer(ctx, &len, value)))
-    return JS_ThrowTypeError(ctx, "value must be an ArrayBuffer");
-
-  return js_arraybuffer_from(ctx, buf + std::min(from, len), buf + std::min(to, len), value);
-}
-
 template<class T, size_t N>
 static inline JSValue
 js_arraybuffer_from(JSContext* ctx, std::array<T, N>& arr, JSValueConst value) {
@@ -459,13 +426,6 @@ dump(const ArrayBufferProps& abp) {
 static inline BOOL
 js_is_arraybuffer(JSContext* ctx, JSValueConst value) {
   return JS_IsObject(value) && (js_global_instanceof(ctx, value, "ArrayBuffer") || js_object_is(ctx, value, "[object ArrayBuffer]"));
-}
-
-static inline ArrayBufferProps
-js_arraybuffer_props(JSContext* ctx, JSValueConst obj) {
-  size_t len;
-  uint8_t* ptr = JS_GetArrayBuffer(ctx, &len, obj);
-  return ArrayBufferProps(ptr, len);
 }
 
 /**
@@ -532,33 +492,6 @@ js_is_arraylike(JSContext* ctx, JSValueConst obj) {
   JSValue len = JS_GetPropertyStr(ctx, obj, "length");
   bool ret = JS_IsNumber(len);
   JS_FreeValue(ctx, len);
-  return ret;
-}
-
-static inline BOOL
-js_is_scalar(JSContext* ctx, JSValueConst obj) {
-  size_t len = 0;
-  bool ret = FALSE;
-  JSValue length = JS_GetPropertyStr(ctx, obj, "length");
-
-  JS_ToIndex(ctx, &len, length);
-  JS_FreeValue(ctx, length);
-
-  if(len >= 2 && len <= 4) {
-    size_t i;
-    ret = TRUE;
-
-    for(i = 0; i < len; i++) {
-      JSValue item = JS_GetPropertyUint32(ctx, obj, i);
-      BOOL is_num = JS_IsNumber(item);
-
-      JS_FreeValue(ctx, item);
-
-      if(!is_num)
-        return FALSE;
-    }
-  }
-
   return ret;
 }
 
@@ -637,17 +570,6 @@ js_iterator_next(JSContext* ctx, JSValueConst obj, BOOL& done) {
   done = JS_ToBool(ctx, dval);
   JS_FreeValue(ctx, dval);
 
-  return ret;
-}
-
-static inline BOOL
-js_is_iterator(JSContext* ctx, JSValueConst obj) {
-  if(!js_is_object(obj))
-    return FALSE;
-
-  JSValue fn = JS_GetPropertyStr(ctx, obj, "next");
-  BOOL ret = js_is_function(ctx, fn);
-  JS_FreeValue(ctx, fn);
   return ret;
 }
 
@@ -984,62 +906,6 @@ js_is_iterable(JSContext* ctx, JSValueConst obj) {
 
 /** @defgroup atom
  *  @{
- */
-static inline BOOL
-js_atom_is_index(JSContext* ctx, JSAtom atom, uint32_t* pval = nullptr) {
-  JSValue value;
-  BOOL ret = FALSE;
-  int64_t index;
-
-  if(atom & (1U << 31)) {
-    if(pval)
-      *pval = atom & (~(1U << 31));
-
-    return TRUE;
-  }
-
-  value = JS_AtomToValue(ctx, atom);
-
-  if(JS_IsNumber(value)) {
-    JS_ToInt64(ctx, &index, value);
-    ret = TRUE;
-  } else if(JS_IsString(value)) {
-    const char* s = JS_ToCString(ctx, value);
-
-    if(isdigit(s[0])) {
-      index = atoi(s);
-      ret = TRUE;
-    }
-
-    JS_FreeCString(ctx, s);
-  }
-
-  if(ret == TRUE && index >= 0 && index <= UINT32_MAX)
-    if(pval)
-      *pval = index;
-
-  return ret;
-}
-
-static inline BOOL
-js_atom_is_length(JSContext* ctx, JSAtom atom) {
-  const char* str = JS_AtomToCString(ctx, atom);
-  BOOL ret = !strcmp(str, "length");
-
-  JS_FreeCString(ctx, str);
-
-  return ret;
-}
-
-static inline BOOL
-js_atom_is_symbol(JSContext* ctx, JSAtom atom) {
-  JSValue value = JS_AtomToValue(ctx, atom);
-  BOOL ret = JS_IsSymbol(value);
-
-  JS_FreeValue(ctx, value);
-
-  return ret;
-}
 /**
  *  @}
  */
@@ -1151,14 +1017,6 @@ js_scalar_read(JSContext* ctx, JSValueConst obj, cv::Scalar_<T>& scalar) {
   }
 
   return i;
-}
-
-template<class T>
-static inline JSValue
-js_scalar_new(JSContext* ctx, const cv::Scalar_<T>& scalar) {
-  JSValue ret = JS_NewArray(ctx);
-  js_array_copy(ctx, ret, scalar);
-  return ret;
 }
 
 template<class T>
