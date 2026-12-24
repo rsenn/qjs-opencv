@@ -1,3 +1,4 @@
+#include "js_vector.hpp"
 #include "cutils.h"
 #include "js_cv.hpp"
 #include "js_alloc.hpp"
@@ -181,26 +182,36 @@ js_descriptor_matcher_method(JSContext* ctx, JSValueConst this_val, int argc, JS
     }
 
     case DESCRIPTOR_MATCHER_MATCH: {
-      JSInputArray queryDescriptors = js_cv_inputarray(ctx, argv[0]), trainDescriptors;
+      /* match(query, train, matches, mask?) and match(query, matches, masks?):
+         the second argument tells them apart */
+      const bool collection = argc < 3 || JS_IsArray(ctx, argv[1]) || JSVector<cv::DMatch>::fromJS(argv[1]);
+      const int out = collection ? 1 : 2;
+
+      if(argc <= out)
+        return JS_ThrowTypeError(ctx, "match(queryDescriptors, trainDescriptors, matches, mask)");
+
+      JSInputArray queryDescriptors = js_cv_inputarray(ctx, argv[0]);
       std::vector<cv::DMatch> matches;
       JSInputArray masks = cv::noArray();
 
-      if(argc > 3) {
-        trainDescriptors = js_cv_inputarray(ctx, argv[1]);
-        masks = js_cv_inputarray(ctx, argv[3]);
+      if(argc > out + 1 && JS_IsObject(argv[out + 1]))
+        masks = js_cv_inputarray(ctx, argv[out + 1]);
 
-        dm->get()->match(queryDescriptors, trainDescriptors, matches, masks);
+      try {
+        if(collection) {
+          dm->get()->match(queryDescriptors, matches, masks);
+        } else {
+          JSInputArray trainDescriptors = js_cv_inputarray(ctx, argv[1]);
 
-        js_array_clear(ctx, argv[2]);
-        js_array_copy(ctx, argv[2], matches);
+          dm->get()->match(queryDescriptors, trainDescriptors, matches, masks);
+        }
+      } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
+
+      if(JSVector<cv::DMatch>* vec = JSVector<cv::DMatch>::fromJS(argv[out])) {
+        *vec->vec = matches;
       } else {
-        if(argc > 2)
-          masks = js_cv_inputarray(ctx, argv[2]);
-
-        dm->get()->match(queryDescriptors, matches, masks);
-
-        js_array_clear(ctx, argv[1]);
-        js_array_copy(ctx, argv[1], matches);
+        js_array_clear(ctx, argv[out]);
+        js_array_copy(ctx, argv[out], matches);
       }
 
       break;
@@ -270,6 +281,12 @@ js_descriptor_matcher_create(JSContext* ctx, JSValueConst this_val, int argc, JS
   JSValue obj = JS_NewObjectProtoClass(ctx, descriptor_matcher_proto, js_descriptor_matcher_class_id);
   JS_SetOpaque(obj, dm);
   return obj;
+}
+
+/* BFMatcher.create(normType?, crossCheck?): `this` is the BFMatcher function */
+static JSValue
+js_bf_matcher_create(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
+  return js_descriptor_matcher_constructor(ctx, this_val, argc, argv, DESCRIPTOR_MATCHER_BF);
 }
 
 const JSCFunctionListEntry js_descriptor_matcher_static_funcs[] = {
@@ -1306,7 +1323,6 @@ thread_local JSConstructor js_feature2d_classes[] = {
 };
 
 const JSCFunctionListEntry js_feature2d_global_funcs[] = {
-    JS_CTOR_MAGIC_DEF("BFMatcher", 0, js_descriptor_matcher_constructor, DESCRIPTOR_MATCHER_BF),
     JS_CTOR_MAGIC_DEF("FlannBasedMatcher", 0, js_descriptor_matcher_constructor, DESCRIPTOR_MATCHER_FLANN_BASED),
 };
 
@@ -1350,6 +1366,11 @@ js_feature2d_init(JSContext* ctx, JSModuleDef* m) {
       cl.set_export(ctx, m);
 
     JS_SetModuleExportList(ctx, m, js_feature2d_global_funcs, countof(js_feature2d_global_funcs));
+
+    JSValue bf = JS_NewCFunctionMagic(ctx, js_descriptor_matcher_constructor, "BFMatcher", 0, JS_CFUNC_constructor_magic, DESCRIPTOR_MATCHER_BF);
+
+    JS_SetPropertyStr(ctx, bf, "create", JS_NewCFunction(ctx, js_bf_matcher_create, "create", 0));
+    JS_SetModuleExport(ctx, m, "BFMatcher", bf);
   }
 
   return 0;
@@ -1365,6 +1386,7 @@ extern "C" void
 js_feature2d_export(JSContext* ctx, JSModuleDef* m) {
   JS_AddModuleExport(ctx, m, "Feature2D");
   JS_AddModuleExport(ctx, m, "DescriptorMatcher");
+  JS_AddModuleExport(ctx, m, "BFMatcher");
 
   for(const auto& cl : js_feature2d_classes)
     cl.add_export(ctx, m);

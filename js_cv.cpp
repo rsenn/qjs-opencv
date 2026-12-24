@@ -356,6 +356,11 @@ js_cv_split(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]
   if(dst.size() >= src->channels()) {
     cv::split(*src, dst.data());
 
+    if(JSVector<cv::Mat>* mv = argc > 1 ? JSVector<cv::Mat>::fromJS(argv[1]) : nullptr) {
+      *mv->vec = dst;
+      return JS_UNDEFINED;
+    }
+
     // without an output array the channels are returned as a new array
     JSValue out = argc > 1 && JS_IsObject(argv[1]) ? JS_DupValue(ctx, argv[1]) : JS_NewArray(ctx);
 
@@ -389,7 +394,15 @@ js_cv_normalize(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst ar
   if(argc >= 6)
     JS_ToInt32(ctx, &dtype, argv[5]);
 
-  cv::normalize(src, dst, alpha, beta, norm_type, dtype);
+  JSInputArray mask = cv::noArray();
+
+  if(argc >= 7 && JS_IsObject(argv[6]))
+    mask = js_cv_inputarray(ctx, argv[6]);
+
+  try {
+    cv::normalize(src, dst, alpha, beta, norm_type, dtype, mask);
+  } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
+
   return JS_UNDEFINED;
 }
 
@@ -484,15 +497,19 @@ js_cv_merge(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]
   std::vector<cv::Mat> mv;
   cv::Mat* dst;
 
-  if(js_array_to(ctx, argv[0], mv) == -1)
-    return JS_EXCEPTION;
+  if(JSVector<cv::Mat>* vec = JSVector<cv::Mat>::fromJS(argv[0]))
+    mv = *vec->vec;
+  else if(js_array_to(ctx, argv[0], mv) == -1)
+    return JS_ThrowTypeError(ctx, "merge(mv, dst): mv must be a MatVector or an array of Mat");
 
   dst = js_mat_data2(ctx, argv[1]);
 
   if(dst == nullptr)
     return JS_EXCEPTION;
 
-  cv::merge(const_cast<const cv::Mat*>(mv.data()), mv.size(), *dst);
+  try {
+    cv::merge(const_cast<const cv::Mat*>(mv.data()), mv.size(), *dst);
+  } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
 
   return JS_UNDEFINED;
 }

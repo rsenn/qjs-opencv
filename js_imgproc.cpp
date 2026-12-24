@@ -441,8 +441,11 @@ js_cv_hough_lines(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst 
 
   JSImageArgument image(ctx, argv[0]);
 
-  if(js_is_noarray(image) || !js_is_array(ctx, argv[1]))
-    return JS_ThrowInternalError(ctx, "argument 1 or argument 2 not an array!");
+  /* lines: a Mat as in opencv.js (Nx1 CV_32FC2), or a plain array of [rho, theta] */
+  cv::Mat* lines_mat = js_mat_data_nothrow(argv[1]);
+
+  if(js_is_noarray(image) || (!lines_mat && !js_is_array(ctx, argv[1])))
+    return JS_ThrowTypeError(ctx, "HoughLines(image, lines, ...): lines must be a Mat or an array");
 
   array = argv[1];
   JS_ToFloat64(ctx, &rho, argv[2]);
@@ -461,7 +464,14 @@ js_cv_hough_lines(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst 
   if(argc > 8)
     JS_ToFloat64(ctx, &max_theta, argv[8]);
 
-  cv::HoughLines(image, lines, rho, theta, threshold, srn, stn, min_theta, max_theta);
+  try {
+    if(lines_mat) {
+      cv::HoughLines(image, *lines_mat, rho, theta, threshold, srn, stn, min_theta, max_theta);
+      return JS_UNDEFINED;
+    }
+
+    cv::HoughLines(image, lines, rho, theta, threshold, srn, stn, min_theta, max_theta);
+  } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
 
   i = 0;
 
@@ -2167,11 +2177,14 @@ js_imgproc_shape(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst a
 
       case SHAPE_CONNECTED_COMPONENTS: {
         JSInputOutputArray labels = js_cv_inputoutputarray(ctx, argv[1]);
-        int32_t connectivity, ltype, ccltype;
+        int32_t connectivity = 8, ltype = CV_32S, ccltype = cv::CCL_DEFAULT;
 
-        JS_ToInt32(ctx, &connectivity, argv[2]);
-        JS_ToInt32(ctx, &ltype, argv[3]);
-        JS_ToInt32(ctx, &ccltype, argv[4]);
+        if(argc > 2)
+          JS_ToInt32(ctx, &connectivity, argv[2]);
+        if(argc > 3)
+          JS_ToInt32(ctx, &ltype, argv[3]);
+        if(argc > 4)
+          JS_ToInt32(ctx, &ccltype, argv[4]);
 
         // XXX: overload
         ret = JS_NewInt32(ctx, cv::connectedComponents(src, labels, connectivity, ltype, ccltype));
@@ -2182,11 +2195,14 @@ js_imgproc_shape(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst a
         JSInputOutputArray labels = js_cv_inputoutputarray(ctx, argv[1]);
         JSInputOutputArray stats = js_cv_inputoutputarray(ctx, argv[2]);
         JSInputOutputArray centroids = js_cv_inputoutputarray(ctx, argv[3]);
-        int32_t connectivity, ltype, ccltype;
+        int32_t connectivity = 8, ltype = CV_32S, ccltype = cv::CCL_DEFAULT;
 
-        JS_ToInt32(ctx, &connectivity, argv[4]);
-        JS_ToInt32(ctx, &ltype, argv[5]);
-        JS_ToInt32(ctx, &ccltype, argv[6]);
+        if(argc > 4)
+          JS_ToInt32(ctx, &connectivity, argv[4]);
+        if(argc > 5)
+          JS_ToInt32(ctx, &ltype, argv[5]);
+        if(argc > 6)
+          JS_ToInt32(ctx, &ccltype, argv[6]);
 
         // XXX: overload
         ret = JS_NewInt32(ctx, cv::connectedComponentsWithStats(src, labels, stats, centroids, connectivity, ltype, ccltype));
