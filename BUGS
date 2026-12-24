@@ -911,12 +911,6 @@ similar-looking symptom without checking how its mask was built first.]
 
     opencv-imgproc segment --in 031.jpg --units norm --point 0.454,0.703,1 --out cut.png --candidates 3
 
-- lccv-hardcoded-include (LCCV/src/lccv.cpp:2): includes <libcamera/libcamera/stream.h>, a path that only
-  resolves when <prefix>/include is a compiler search path (system install); with libcamera in another
-  prefix it also finds the system copy and fails with "redefinition of class libcamera::StreamFormats".
-  Worked around in cmake/libcamera.cmake (adds <prefix>/include); the real fix is <libcamera/stream.h> in
-  the LCCV submodule. Found 2026-11-20 building against BUILD_LIBCAMERA=ON.
-
 - quickjs-module-cmake-not-canonical: cmake/QuickJSModule.cmake and cmake/JSBindings.cmake (`make_shared_module`,
   `make_static_module`, `make_js_bindings`) are still project-private; the canonical QuickJSModule.cmake
   (`quickjs_module_options`, `make_module`, `BUILD_SHARED`/`BUILD_STATIC`, `quickjs-<name>.module.cmake`) is not

@@ -117,13 +117,6 @@ endif()
 
 if(USE_LCCV)
   include_directories(${LIBCAMERA_INCLUDE_DIRS})
-  # LCCV/src/lccv.cpp includes <libcamera/libcamera/stream.h>, which only
-  # resolves when <prefix>/include is on the include path (a system install).
-  # For an install in another prefix add that root; #pragma once recognises it
-  # as the same file as <libcamera/stream.h>. See BUGS lccv-hardcoded-include.
-  if(EXISTS "${LIBCAMERA_PREFIX}/include/libcamera/libcamera/stream.h")
-    include_directories(BEFORE "${LIBCAMERA_PREFIX}/include")
-  endif()
   link_directories(${LIBCAMERA_LIBDIR})
   list(APPEND CMAKE_INSTALL_RPATH "${LIBCAMERA_LIBDIR}")
 
