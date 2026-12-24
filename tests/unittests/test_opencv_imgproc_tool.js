@@ -16,8 +16,10 @@ const TOOL = path.join(root, 'tools', 'opencv-imgproc.js');
 const MODELS = path.join(root, 'models');
 const haveU2 = fs.existsSync(path.join(MODELS, 'u2netp.onnx'));
 const have = (...f) => f.every(x => fs.existsSync(path.join(MODELS, x)));
-const haveSam = have('mobile_sam_image_encoder.onnx', 'sam_mask_decoder_multi.onnx');
-const haveBigSam = have('vision_encoder.onnx', 'prompt_encoder_mask_decoder.onnx');
+// the SAM encoders only load with OpenCV 5 or newer
+const sam = cv.CV_VERSION_MAJOR >= 5;
+const haveSam = sam && have('mobile_sam_image_encoder.onnx', 'sam_mask_decoder_multi.onnx');
+const haveBigSam = sam && have('vision_encoder.onnx', 'prompt_encoder_mask_decoder.onnx');
 const dir = path.join(process.env.TMPDIR ?? '/tmp', 'imgproc-test-' + process.pid);
 
 fs.mkdirSync(dir, { recursive: true });

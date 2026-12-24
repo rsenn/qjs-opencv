@@ -803,6 +803,9 @@ when the weights are missing).
 
 ### 15.3 `prepare` and `segment` (Mode B)
 
+The SAM models (`mobilesam`, `sam`) need OpenCV 5 or newer: below it `capabilities` lists them as
+unavailable and `prepare`/`segment` fail with `E_MODEL`.
+
 - **Models:** `--model mobilesam` (default) or `sam`.
 
   | | encoder + decoder | cold `prepare` | RSS | cache file |

@@ -259,6 +259,7 @@ const MODELS = {
   },
   sam: {
     kind: 'promptable',
+    minOpenCV: 5, // the 4.x onnx importer cannot load the encoder
     files: { main: 'vision_encoder.onnx', decoder: 'prompt_encoder_mask_decoder.onnx' },
     sha1: { main: '305e9bac1b6ca9358bebb5d24afcc63a43100a7f', decoder: '81184f05faf4a6b85e63e4fee09f438dc614004d' },
     iface: 'hf',
@@ -270,6 +271,7 @@ const MODELS = {
   // normalisation sits inside the encoder graph, no positional embedding
   mobilesam: {
     kind: 'promptable',
+    minOpenCV: 5, // the 4.x onnx importer cannot load the encoder
     files: { main: 'mobile_sam_image_encoder.onnx', decoder: 'sam_mask_decoder_multi.onnx' },
     sha1: { main: '47a62fc254513b615e104257fbf4c316114b35c2', decoder: 'e77a4c907e52ac2863f05a3b84e6727a5c7a5449' },
     iface: 'orig',
@@ -330,9 +332,13 @@ function modelsDir(opts) {
 // loading it (16 MB) took 125 to 175 ms every time, 1.4 s of a 4-tap selection
 const nets = new Map();
 
+const tooOld = spec => cv.CV_VERSION_MAJOR < (spec.minOpenCV ?? 0);
+
 function loadNet(opts, name, part = 'main') {
   const spec = MODELS[name] ?? fail('E_MODEL', 'unknown model ' + name, { known: Object.keys(MODELS) });
   const file = path.join(modelsDir(opts), spec.files[part]);
+
+  if(tooOld(spec)) fail('E_MODEL', name + ' needs OpenCV ' + spec.minOpenCV + ' or newer', { opencv: cv.CV_VERSION_MAJOR });
 
   if(!nets.has(file)) nets.set(file, openNet(file, opts));
 
@@ -2868,7 +2874,9 @@ function cmdCapabilities(opts) {
 
     const entry = { name, kind: spec.kind, licence: spec.licence, commercial: spec.commercial, inputSize: spec.inputSize, loaded: false, unavailable: null };
 
-    for(const part of Object.keys(spec.files)) {
+    if(tooOld(spec)) entry.unavailable = 'needs OpenCV ' + spec.minOpenCV + ' or newer';
+
+    for(const part of entry.unavailable ? [] : Object.keys(spec.files)) {
       const file = path.join(dir, spec.files[part]);
 
       if(!fs.existsSync(file)) entry.unavailable = 'file missing: ' + spec.files[part];
