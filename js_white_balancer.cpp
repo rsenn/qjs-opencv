@@ -180,6 +180,7 @@ JSClassDef js_white_balancer_class = {
 
 const JSCFunctionListEntry js_white_balancer_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("balanceWhite", 2, js_white_balancer_method, BALANCE_WHITE),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "WhiteBalancer", JS_PROP_CONFIGURABLE),
 };
 

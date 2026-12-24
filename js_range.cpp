@@ -300,6 +300,7 @@ const JSCFunctionListEntry js_range_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("clone", 0, js_range_method, RANGE_METHOD_CLONE),
     JS_CFUNC_DEF("toArray", 0, js_range_to_array),
     JS_CFUNC_DEF("[Symbol.iterator]", 0, js_range_symbol_iterator),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Range", JS_PROP_CONFIGURABLE),
 };
 

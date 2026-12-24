@@ -32,9 +32,8 @@ js_vector_init(JSContext* ctx, JSModuleDef* m) {
   init_vector<float>(ctx, m, "FloatVector", result);
   init_vector<double>(ctx, m, "DoubleVector", result);
   init_vector<char>(ctx, m, "CharVector", result);
-  /*init_vector<std::string>(ctx, m, "StringVector", result);
-
-  init_vector<vector<cv::DMatch>>(ctx, m, "DMatchVectorVector", result);
+  init_vector<std::string>(ctx, m, "StringVector", result);
+  /*init_vector<vector<cv::DMatch>>(ctx, m, "DMatchVectorVector", result);
   init_vector<vector<cv::KeyPoint>>(ctx, m, "KeyPointVectorVector", result);*/
   init_vector<vector<Point>>(ctx, m, "PointVectorVector", result);
   init_vector<vector<Point2f>>(ctx, m, "Point2fVectorVector", result);
@@ -56,9 +55,8 @@ js_vector_export(JSContext* ctx, JSModuleDef* m) {
   JSVector<float>::add_export(ctx, m, "FloatVector");
   JSVector<double>::add_export(ctx, m, "DoubleVector");
   JSVector<char>::add_export(ctx, m, "CharVector");
-  /*JSVector<std::string>::add_export(ctx, m, "StringVector");
-
-  JSVector<vector<cv::DMatch>>::add_export(ctx, m, "DMatchVectorVector");
+  JSVector<std::string>::add_export(ctx, m, "StringVector");
+  /*JSVector<vector<cv::DMatch>>::add_export(ctx, m, "DMatchVectorVector");
   JSVector<vector<cv::KeyPoint>>::add_export(ctx, m, "KeyPointVectorVector");*/
   JSVector<vector<Point>>::add_export(ctx, m, "PointVectorVector");
   JSVector<vector<Point2f>>::add_export(ctx, m, "Point2fVectorVector");

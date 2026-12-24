@@ -459,6 +459,7 @@ const JSCFunctionListEntry js_libcamera_app_options_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("infoText", js_libcamera_app_options_get, js_libcamera_app_options_set, OPTION_INFO_TEXT),
     JS_CGETSET_MAGIC_DEF("camera", js_libcamera_app_options_get, js_libcamera_app_options_set, OPTION_CAMERA),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "LibcameraAppOptions", JS_PROP_CONFIGURABLE),
 
 };
@@ -680,6 +681,7 @@ const JSCFunctionListEntry js_libcamera_app_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("setControls", 0, js_libcamera_app_method, METHOD_SET_CONTROLS),
     JS_CFUNC_MAGIC_DEF("streamDimensions", 0, js_libcamera_app_method, METHOD_STREAM_DIMENSIONS),
     JS_CGETSET_DEF("options", js_libcamera_app_options, 0),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "LibcameraApp", JS_PROP_CONFIGURABLE),
 };
 

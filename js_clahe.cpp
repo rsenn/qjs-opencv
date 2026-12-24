@@ -177,6 +177,7 @@ const JSCFunctionListEntry js_clahe_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("collectGarbage", 0, js_clahe_method, METHOD_COLLECT_GARBAGE),
     JS_CGETSET_MAGIC_DEF("clipLimit", js_clahe_getter, js_clahe_setter, PROP_CLIP_LIMIT),
     JS_CGETSET_MAGIC_DEF("tilesGridSize", js_clahe_getter, js_clahe_setter, PROP_TILES_GRID_SIZE),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "CLAHE", JS_PROP_CONFIGURABLE),
 };
 

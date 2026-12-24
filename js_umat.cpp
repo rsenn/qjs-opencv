@@ -1068,6 +1068,7 @@ const JSCFunctionListEntry js_umat_proto_funcs[] = {JS_CGETSET_MAGIC_DEF("cols",
                                                     JS_CFUNC_DEF("getMat", 1, js_umat_getmat),
                                                     JS_ALIAS_DEF("[Symbol.toPrimitive]", "toString"),
 
+                                                    JS_DELETE_DEF,
                                                     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "UMat", JS_PROP_CONFIGURABLE)
 
 };

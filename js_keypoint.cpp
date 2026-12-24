@@ -215,6 +215,7 @@ const JSCFunctionListEntry js_keypoint_proto_funcs[] = {
     JS_CGETSET_ENUMERABLE_DEF("pt", js_keypoint_getter, 0, PROP_PT),
     JS_CGETSET_MAGIC_DEF("response", js_keypoint_getter, 0, PROP_RESPONSE),
     JS_CGETSET_ENUMERABLE_DEF("size", js_keypoint_getter, 0, PROP_SIZE),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "KeyPoint", JS_PROP_CONFIGURABLE),
 };
 

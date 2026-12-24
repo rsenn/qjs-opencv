@@ -381,6 +381,7 @@ const JSCFunctionListEntry js_edge_drawing_proto_funcs[] = {
 
     JS_CGETSET_MAGIC_DEF("params", js_edge_drawing_get, 0, EDGEDRAWING_PARAMS),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "EdgeDrawing", JS_PROP_CONFIGURABLE),
 };
 
@@ -399,6 +400,7 @@ const JSCFunctionListEntry js_edge_drawing_params_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("Sigma", js_edge_drawing_params_get, js_edge_drawing_params_set, PARAM_SIGMA),
     JS_CGETSET_MAGIC_DEF("SumFlag", js_edge_drawing_params_get, js_edge_drawing_params_set, PARAM_SUMFLAG),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "EdgeDrawingParams", JS_PROP_CONFIGURABLE),
 };
 
@@ -536,6 +538,7 @@ const JSCFunctionListEntry js_structured_edge_detection_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("detectEdges", 2, js_structured_edge_detection_method, STRUCTUREDEDGEDETECTION_DETECTEDGES),
     JS_CFUNC_MAGIC_DEF("edgesNms", 3, js_structured_edge_detection_method, STRUCTUREDEDGEDETECTION_EDGESNMS),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "StructuredEdgeDetection", JS_PROP_CONFIGURABLE),
 };
 
@@ -720,6 +723,7 @@ const JSCFunctionListEntry js_superpixel_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("getLabels", 1, js_superpixel_method, SUPERPIXEL_GETLABELS),
     JS_CFUNC_MAGIC_DEF("getLabelContourMask", 1, js_superpixel_method, SUPERPIXEL_GETLABELCONTOURMASK),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Superpixel", JS_PROP_CONFIGURABLE),
 };
 
@@ -990,6 +994,7 @@ const JSCFunctionListEntry js_edgeboxes_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("setMinBoxArea", 0, js_edgeboxes_method, EDGEBOXES_SETMINBOXAREA),
     JS_CFUNC_MAGIC_DEF("setMinScore", 0, js_edgeboxes_method, EDGEBOXES_SETMINSCORE),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "EdgeBoxes", JS_PROP_CONFIGURABLE),
 };
 
@@ -1101,6 +1106,7 @@ JSClassDef js_graph_segmentation_class = {
 
 const JSCFunctionListEntry js_graph_segmentation_proto_funcs[] = {
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "GraphSegmentation", JS_PROP_CONFIGURABLE),
 };
 
@@ -1353,6 +1359,7 @@ const JSCFunctionListEntry js_search_segmentation_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("switchToSelectiveSearchQuality", 0, js_search_segmentation_method, SEARCH_SEGMENTATION_SWITCH_TO_SELECTIVE_SEARCH_QUALITY),
     JS_CFUNC_MAGIC_DEF("switchToSingleStrategy", 0, js_search_segmentation_method, SEARCH_SEGMENTATION_SWITCH_TO_SINGLE_STRATEGY),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "SelectiveSearchSegmentation", JS_PROP_CONFIGURABLE),
 };
 
@@ -1484,6 +1491,7 @@ const JSCFunctionListEntry js_segmentation_strategy_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("merge", 2, js_segmentation_strategy_method, SELECTIVE_SEARCH_SEGMENTATION_MERGE),
     JS_CFUNC_MAGIC_DEF("setImage", 3, js_segmentation_strategy_method, SELECTIVE_SEARCH_SEGMENTATION_SET_IMAGE),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "SelectiveSearchSegmentationStrategy", JS_PROP_CONFIGURABLE),
 };
 

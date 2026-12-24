@@ -647,6 +647,7 @@ const JSCFunctionListEntry js_net_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("setParam", 3, js_net_method, DNN_NET_SETPARAM),
     JS_CFUNC_MAGIC_DEF("setPreferableBackend", 0, js_net_method, DNN_NET_SETPREFERABLEBACKEND),
     JS_CFUNC_MAGIC_DEF("setPreferableTarget", 0, js_net_method, DNN_NET_SETPREFERABLETARGET),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Net", JS_PROP_CONFIGURABLE),
 };
 
@@ -940,6 +941,7 @@ const JSCFunctionListEntry js_imageblob2params_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("scalefactor", js_imageblob2params_get, js_imageblob2params_set, IMAGEBLOB2PARAMS_SCALEFACTOR),
     JS_CGETSET_MAGIC_DEF("size", js_imageblob2params_get, js_imageblob2params_set, IMAGEBLOB2PARAMS_SIZE),
     JS_CGETSET_MAGIC_DEF("swapRB", js_imageblob2params_get, js_imageblob2params_set, IMAGEBLOB2PARAMS_SWAPRB),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Image2BlobParams", JS_PROP_CONFIGURABLE),
 };
 
@@ -1131,6 +1133,7 @@ const JSCFunctionListEntry js_layer_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("type", js_layer_get, js_layer_set, LAYER_TYPE),
     JS_CFUNC_MAGIC_DEF("inputNameToIndex", 1, js_layer_method, LAYER_INPUTNAMETOINDEX),
     JS_CFUNC_MAGIC_DEF("outputNameToIndex", 1, js_layer_method, LAYER_OUTPUTNAMETOINDEX),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Layer", JS_PROP_CONFIGURABLE),
 };
 
@@ -1287,6 +1290,7 @@ JSClassDef js_tokenizer_class = {
 const JSCFunctionListEntry js_tokenizer_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("encode", 1, js_tokenizer_method, TOKENIZER_ENCODE),
     JS_CFUNC_MAGIC_DEF("decode", 1, js_tokenizer_method, TOKENIZER_DECODE),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Tokenizer", JS_PROP_CONFIGURABLE),
 };
 
@@ -1530,6 +1534,7 @@ js_model_method(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst ar
 
 const JSCFunctionListEntry js_model_proto_funcs[] = {
     DNN_MODEL_BASE_PROTO_FUNCS(js_model_method),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Model", JS_PROP_CONFIGURABLE),
 };
 
@@ -1591,6 +1596,7 @@ const JSCFunctionListEntry js_classification_model_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("classify", 1, js_classification_model_method, CLASSIFICATION_MODEL_CLASSIFY),
     JS_CFUNC_MAGIC_DEF("setEnableSoftmaxPostProcessing", 1, js_classification_model_method, CLASSIFICATION_MODEL_SET_ENABLE_SOFTMAX),
     JS_CFUNC_MAGIC_DEF("getEnableSoftmaxPostProcessing", 0, js_classification_model_method, CLASSIFICATION_MODEL_GET_ENABLE_SOFTMAX),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "ClassificationModel", JS_PROP_CONFIGURABLE),
 };
 
@@ -1661,6 +1667,7 @@ const JSCFunctionListEntry js_detection_model_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("detect", 4, js_detection_model_method, DETECTION_MODEL_DETECT),
     JS_CFUNC_MAGIC_DEF("setNmsAcrossClasses", 1, js_detection_model_method, DETECTION_MODEL_SET_NMS_ACROSS_CLASSES),
     JS_CFUNC_MAGIC_DEF("getNmsAcrossClasses", 0, js_detection_model_method, DETECTION_MODEL_GET_NMS_ACROSS_CLASSES),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "DetectionModel", JS_PROP_CONFIGURABLE),
 };
 
@@ -1700,6 +1707,7 @@ js_segmentation_model_method(JSContext* ctx, JSValueConst this_val, int argc, JS
 const JSCFunctionListEntry js_segmentation_model_proto_funcs[] = {
     DNN_MODEL_BASE_PROTO_FUNCS(js_segmentation_model_method),
     JS_CFUNC_MAGIC_DEF("segment", 2, js_segmentation_model_method, SEGMENTATION_MODEL_SEGMENT),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "SegmentationModel", JS_PROP_CONFIGURABLE),
 };
 
@@ -1742,6 +1750,7 @@ js_keypoints_model_method(JSContext* ctx, JSValueConst this_val, int argc, JSVal
 const JSCFunctionListEntry js_keypoints_model_proto_funcs[] = {
     DNN_MODEL_BASE_PROTO_FUNCS(js_keypoints_model_method),
     JS_CFUNC_MAGIC_DEF("estimate", 1, js_keypoints_model_method, KEYPOINTS_MODEL_ESTIMATE),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "KeypointsModel", JS_PROP_CONFIGURABLE),
 };
 
@@ -1836,6 +1845,7 @@ const JSCFunctionListEntry js_text_recognition_model_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("setDecodeOptsCTCPrefixBeamSearch", 1, js_text_recognition_model_method, TEXT_RECOGNITION_MODEL_SET_DECODE_OPTS_CTC),
     JS_CFUNC_MAGIC_DEF("setVocabulary", 1, js_text_recognition_model_method, TEXT_RECOGNITION_MODEL_SET_VOCABULARY),
     JS_CFUNC_MAGIC_DEF("getVocabulary", 0, js_text_recognition_model_method, TEXT_RECOGNITION_MODEL_GET_VOCABULARY),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "TextRecognitionModel", JS_PROP_CONFIGURABLE),
 };
 
@@ -1964,6 +1974,7 @@ const JSCFunctionListEntry js_text_detection_model_east_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("getConfidenceThreshold", 0, js_text_detection_model_east_method, TEXT_DETECTION_MODEL_EAST_GET_CONFIDENCE_THRESHOLD),
     JS_CFUNC_MAGIC_DEF("setNMSThreshold", 1, js_text_detection_model_east_method, TEXT_DETECTION_MODEL_EAST_SET_NMS_THRESHOLD),
     JS_CFUNC_MAGIC_DEF("getNMSThreshold", 0, js_text_detection_model_east_method, TEXT_DETECTION_MODEL_EAST_GET_NMS_THRESHOLD),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "TextDetectionModel_EAST", JS_PROP_CONFIGURABLE),
 };
 
@@ -2060,6 +2071,7 @@ const JSCFunctionListEntry js_text_detection_model_db_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("getUnclipRatio", 0, js_text_detection_model_db_method, TEXT_DETECTION_MODEL_DB_GET_UNCLIP_RATIO),
     JS_CFUNC_MAGIC_DEF("setMaxCandidates", 1, js_text_detection_model_db_method, TEXT_DETECTION_MODEL_DB_SET_MAX_CANDIDATES),
     JS_CFUNC_MAGIC_DEF("getMaxCandidates", 0, js_text_detection_model_db_method, TEXT_DETECTION_MODEL_DB_GET_MAX_CANDIDATES),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "TextDetectionModel_DB", JS_PROP_CONFIGURABLE),
 };
 

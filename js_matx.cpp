@@ -145,6 +145,7 @@ JSClassDef js_matx_class = {
 const JSCFunctionListEntry js_matx_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("cols", js_matx_get, 0, PROP_COLS),
     JS_CGETSET_MAGIC_DEF("rows", js_matx_get, 0, PROP_ROWS),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Matx", JS_PROP_CONFIGURABLE),
 };
 const JSCFunctionListEntry js_matx_static_funcs[] = {

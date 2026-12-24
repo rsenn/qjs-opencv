@@ -2821,6 +2821,7 @@ js_function_list_t js_cv_constants{
 };*/
 
 const JSCFunctionListEntry js_exception_proto_funcs[] = {
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "cv::Exception", JS_PROP_CONFIGURABLE),
 };
 

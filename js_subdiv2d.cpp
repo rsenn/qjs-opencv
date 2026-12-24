@@ -295,6 +295,7 @@ const JSCFunctionListEntry js_subdiv2d_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("nextEdge", 1, js_subdiv2d_method, SUBDIV2D_NEXT_EDGE),
     JS_CFUNC_MAGIC_DEF("rotateEdge", 2, js_subdiv2d_method, SUBDIV2D_ROTATE_EDGE),
     JS_CFUNC_MAGIC_DEF("symEdge", 1, js_subdiv2d_method, SUBDIV2D_SYM_EDGE),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Subdiv2D", JS_PROP_CONFIGURABLE),
 };
 

@@ -330,6 +330,7 @@ const JSCFunctionListEntry js_generalized_hough_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("setTemplate", 1, js_generalized_hough_method, GENERALIZED_HOUGH_SET_TEMPLATE),
     JS_CFUNC_MAGIC_DEF("setLevels", 1, js_generalized_hough_method, GENERALIZED_HOUGH_SET_LEVELS),
     JS_CFUNC_MAGIC_DEF("setVotesThreshold", 1, js_generalized_hough_method, GENERALIZED_HOUGH_SET_VOTES_THRESHOLD),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "GeneralizedHough", JS_PROP_CONFIGURABLE),
 };
 

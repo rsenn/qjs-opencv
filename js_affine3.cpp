@@ -356,6 +356,7 @@ const JSCFunctionListEntry js_affine3_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("rvec", 0, js_affine3_methods, METHOD_RVEC),
     JS_CFUNC_MAGIC_DEF("getMat", 0, js_affine3_methods, METHOD_GETMAT),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Affine3", JS_PROP_CONFIGURABLE),
     JS_PROP_INT32_DEF("length", 4, 0),
 };

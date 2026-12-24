@@ -711,6 +711,7 @@ const JSCFunctionListEntry js_line_proto_funcs[] = {
     JS_ALIAS_DEF("start", "pivot"),
     JS_ALIAS_DEF("end", "to"),
     JS_ALIAS_DEF("[Symbol.iterator]", "values"),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Line", JS_PROP_CONFIGURABLE),
 };
 

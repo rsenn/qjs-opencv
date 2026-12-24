@@ -729,6 +729,7 @@ const JSCFunctionListEntry js_point_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("clone", 0, js_point_method, POINT_METHOD_CLONE),
     JS_CFUNC_DEF("toArray", 0, js_point_to_array),
     JS_CFUNC_DEF("[Symbol.iterator]", 0, js_point_symbol_iterator),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Point", JS_PROP_CONFIGURABLE),
 };
 

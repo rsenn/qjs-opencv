@@ -80,4 +80,22 @@ tests({
     eq(qr.detectAndDecodeMulti(img, info), true);
     eq(info[0], 'hello qjs');
   },
+  'QRCodeDetector multi decoding into a StringVector'() {
+    const img = cv.imread('tests/qrcode_hello.png', cv.IMREAD_GRAYSCALE);
+    const qr = new cv.QRCodeDetector();
+    const points = new cv.Mat();
+    const info = new cv.StringVector();
+    const straight = new cv.MatVector();
+
+    eq(qr.detectAndDecodeMulti(img, info, points, straight), true);
+    eq(info.size(), 1);
+    eq(info.get(0), 'hello qjs');
+    eq(straight.size(), 1);
+
+    const again = [];
+
+    eq(qr.decodeMulti(img, points, again), true);
+    eq(again[0], 'hello qjs');
+    qr.delete();
+  },
 });

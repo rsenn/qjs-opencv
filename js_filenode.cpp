@@ -689,6 +689,7 @@ const JSCFunctionListEntry js_filenode_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("toString", 0, js_filenode_method, METHOD_TOSTRING),
     JS_CFUNC_MAGIC_DEF("valueOf", 0, js_filenode_method, METHOD_VALUEOF),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "FileNode", JS_PROP_CONFIGURABLE),
 };
 const JSCFunctionListEntry js_filenode_static_funcs[] = {

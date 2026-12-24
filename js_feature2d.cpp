@@ -247,6 +247,7 @@ const JSCFunctionListEntry js_descriptor_matcher_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("match", 2, js_descriptor_matcher_method, DESCRIPTOR_MATCHER_MATCH),
     JS_CFUNC_MAGIC_DEF("train", 0, js_descriptor_matcher_method, DESCRIPTOR_MATCHER_TRAIN),
     JS_CGETSET_MAGIC_DEF("empty", js_descriptor_matcher_get, 0, DESCRIPTOR_MATCHER_EMPTY),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "DescriptorMatcher", JS_PROP_CONFIGURABLE),
 };
 
@@ -1289,6 +1290,7 @@ const JSCFunctionListEntry js_feature2d_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("descriptorType", 0, js_feature2d_method, METHOD_DESCRIPTOR_TYPE),
     JS_CGETSET_MAGIC_DEF("empty", js_feature2d_getter, 0, PROP_EMPTY),
     JS_CGETSET_MAGIC_DEF("defaultNorm", js_feature2d_getter, 0, PROP_DEFAULT_NORM),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Feature2D", JS_PROP_CONFIGURABLE),
 };
 

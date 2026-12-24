@@ -80,6 +80,14 @@ js_is_nullish(JSValueConst val) {
 /** @defgroup number
  *  @{
  */
+/* opencv.js frees objects with .delete(); here the finalizer does it, so it does nothing */
+static inline JSValue
+js_delete_noop(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
+  return JS_UNDEFINED;
+}
+
+#define JS_DELETE_DEF JS_CFUNC_DEF("delete", 0, js_delete_noop)
+
 template<class T>
 static inline int
 js_number_read(JSContext* ctx, JSValueConst num, T* out) {

@@ -264,6 +264,7 @@ const JSCFunctionListEntry js_rotated_rect_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("boundingRect", 0, js_rotated_rect_method, ROTATED_RECT_METHOD_BOUNDING_RECT),
     JS_CFUNC_MAGIC_DEF("boundingRect2f", 0, js_rotated_rect_method, ROTATED_RECT_METHOD_BOUNDING_RECT2F),
     JS_CFUNC_MAGIC_DEF("points", 1, js_rotated_rect_method, ROTATED_RECT_METHOD_POINTS),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "RotatedRect", JS_PROP_CONFIGURABLE),
 };
 

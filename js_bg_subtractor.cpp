@@ -270,6 +270,7 @@ JSClassDef js_bg_subtractor_class = {
 const JSCFunctionListEntry js_bg_subtractor_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("apply", 1, js_bg_subtractor_method, METHOD_APPLY),
     JS_CFUNC_MAGIC_DEF("getBackgroundImage", 1, js_bg_subtractor_method, METHOD_GET_BACKGROUND_IMAGE),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "BackgroundSubtractor", JS_PROP_CONFIGURABLE),
 };
 

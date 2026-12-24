@@ -190,6 +190,7 @@ const JSCFunctionListEntry js_intelligent_scissors_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("applyImageFeatures", 3, js_intelligent_scissors_method, METHOD_APPLY_IMAGE_FEATURES),
     JS_CFUNC_MAGIC_DEF("buildMap", 1, js_intelligent_scissors_method, METHOD_BUILD_MAP),
     JS_CFUNC_MAGIC_DEF("getContour", 2, js_intelligent_scissors_method, METHOD_GET_CONTOUR),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "segmentation_IntelligentScissorsMB", JS_PROP_CONFIGURABLE),
 };
 

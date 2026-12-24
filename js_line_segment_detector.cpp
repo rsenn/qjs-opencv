@@ -195,6 +195,7 @@ const JSCFunctionListEntry js_line_segment_detector_proto_funcs[] = {
     JS_CFUNC_DEF("compareSegments", 3, js_line_segment_detector_compare_segments),
     JS_CFUNC_DEF("detect", 2, js_line_segment_detector_detect),
     JS_CFUNC_DEF("drawSegments", 2, js_line_segment_detector_draw_segments),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "LineSegmentDetector", JS_PROP_CONFIGURABLE),
 };
 

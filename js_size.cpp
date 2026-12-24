@@ -612,6 +612,7 @@ const JSCFunctionListEntry js_size_proto_funcs[] = {
     JS_CFUNC_DEF("div", 1, js_size_div),
     JS_ALIAS_DEF("values", "toArray"),
     JS_CFUNC_DEF("[Symbol.iterator]", 0, js_size_symbol_iterator),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Size", JS_PROP_CONFIGURABLE),
 };
 

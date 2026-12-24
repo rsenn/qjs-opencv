@@ -252,6 +252,7 @@ const JSCFunctionListEntry js_tick_meter_proto_funcs[] = {
 #endif
     JS_CFUNC_DEF("toString", 0, js_tick_meter_tostring),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "TickMeter", JS_PROP_CONFIGURABLE),
 };
 

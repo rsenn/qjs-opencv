@@ -174,6 +174,7 @@ const JSCFunctionListEntry js_raspi_cam_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("stopVideo", 0, js_raspi_cam_method, RASPI_CAM_STOP_VIDEO),
     JS_CGETSET_DEF("options", js_raspi_cam_options, 0),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "RaspiCam", JS_PROP_CONFIGURABLE),
 
 };

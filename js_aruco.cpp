@@ -645,6 +645,7 @@ static const JSCFunctionListEntry js_dictionary_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("markerSize", js_dictionary_get, js_dictionary_set, 0),
     JS_CGETSET_MAGIC_DEF("maxCorrectionBits", js_dictionary_get, js_dictionary_set, 1),
     JS_CGETSET_MAGIC_DEF("bytesList", js_dictionary_get, js_dictionary_set, 2),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Dictionary", JS_PROP_CONFIGURABLE),
 };
 
@@ -1015,6 +1016,7 @@ static const JSCFunctionListEntry js_arucodetector_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("setDetectorParameters", 1, js_arucodetector_method, AD_SET_DETECTOR_PARAMETERS),
     JS_CFUNC_MAGIC_DEF("getRefineParameters", 0, js_arucodetector_method, AD_GET_REFINE_PARAMETERS),
     JS_CFUNC_MAGIC_DEF("setRefineParameters", 1, js_arucodetector_method, AD_SET_REFINE_PARAMETERS),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "ArucoDetector", JS_PROP_CONFIGURABLE),
 };
 
@@ -1215,6 +1217,7 @@ static const JSCFunctionListEntry js_board_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("getIds", 0, js_board_method, BOARD_GET_IDS),
     JS_CFUNC_MAGIC_DEF("generateImage", 1, js_board_method, BOARD_GENERATE_IMAGE),
     JS_CFUNC_MAGIC_DEF("matchImagePoints", 2, js_board_method, BOARD_MATCH_IMAGE_POINTS),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Board", JS_PROP_CONFIGURABLE),
 };
 
@@ -1222,6 +1225,7 @@ static const JSCFunctionListEntry js_gridboard_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("getGridSize", 0, js_gridboard_method, GB_GET_GRID_SIZE),
     JS_CFUNC_MAGIC_DEF("getMarkerLength", 0, js_gridboard_method, GB_GET_MARKER_LENGTH),
     JS_CFUNC_MAGIC_DEF("getMarkerSeparation", 0, js_gridboard_method, GB_GET_MARKER_SEPARATION),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "GridBoard", JS_PROP_CONFIGURABLE),
 };
 
@@ -1235,6 +1239,7 @@ static const JSCFunctionListEntry js_charucoboard_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("checkCharucoCornersCollinear", 1, js_charucoboard_method, CB_CHECK_COLLINEAR),
     JS_CFUNC_MAGIC_DEF("getLegacyPattern", 0, js_charucoboard_method, CB_GET_LEGACY_PATTERN),
     JS_CFUNC_MAGIC_DEF("setLegacyPattern", 1, js_charucoboard_method, CB_SET_LEGACY_PATTERN),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "CharucoBoard", JS_PROP_CONFIGURABLE),
 };
 
@@ -1383,12 +1388,14 @@ static const JSCFunctionListEntry js_charucodetector_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("setDetectorParameters", 1, js_charucodetector_method, CD_SET_DETECTOR_PARAMETERS),
     JS_CFUNC_MAGIC_DEF("getRefineParameters", 0, js_charucodetector_method, CD_GET_REFINE_PARAMETERS),
     JS_CFUNC_MAGIC_DEF("setRefineParameters", 1, js_charucodetector_method, CD_SET_REFINE_PARAMETERS),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "CharucoDetector", JS_PROP_CONFIGURABLE),
 };
 
 static const JSCFunctionListEntry js_charucoparameters_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("cameraMatrix", js_cp_get, js_cp_set, 100),
     JS_CGETSET_MAGIC_DEF("distCoeffs", js_cp_get, js_cp_set, 101),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "CharucoParameters", JS_PROP_CONFIGURABLE),
 };
 

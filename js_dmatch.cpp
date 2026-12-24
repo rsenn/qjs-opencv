@@ -147,6 +147,7 @@ const JSCFunctionListEntry js_dmatch_proto_funcs[] = {
     JS_CGETSET_ENUMERABLE_DEF("trainIdx", js_dmatch_getter, 0, PROP_TRAIN_IDX),
     JS_CGETSET_ENUMERABLE_DEF("imgIdx", js_dmatch_getter, 0, PROP_IMG_IDX),
     JS_CGETSET_ENUMERABLE_DEF("distance", js_dmatch_getter, 0, PROP_DISTANCE),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "DMatch", JS_PROP_CONFIGURABLE),
 };
 

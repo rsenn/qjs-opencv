@@ -220,6 +220,7 @@ static const JSCFunctionListEntry js_kalman_filter_proto_funcs[] = {
     JS_CGETSET_MAGIC_DEF("errorCovPre", js_kalman_filter_get, js_kalman_filter_set, KALMAN_ERRORCOVPRE),
     JS_CGETSET_MAGIC_DEF("gain", js_kalman_filter_get, js_kalman_filter_set, KALMAN_GAIN),
     JS_CGETSET_MAGIC_DEF("errorCovPost", js_kalman_filter_get, js_kalman_filter_set, KALMAN_ERRORCOVPOST),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "KalmanFilter", JS_PROP_CONFIGURABLE),
 };
 

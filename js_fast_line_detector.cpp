@@ -161,6 +161,7 @@ JSClassDef js_fast_line_detector_class = {
 const JSCFunctionListEntry js_fast_line_detector_proto_funcs[] = {
     JS_CFUNC_DEF("detect", 2, js_fast_line_detector_detect),
     JS_CFUNC_DEF("drawSegments", 2, js_fast_line_detector_draw_segments),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "FastLineDetector", JS_PROP_CONFIGURABLE),
 };
 

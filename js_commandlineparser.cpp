@@ -233,6 +233,7 @@ JSCFunctionListEntry js_commandlineparser_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("has", 1, js_commandlineparser_method, METHOD_HAS),
     JS_CFUNC_MAGIC_DEF("printErrors", 0, js_commandlineparser_method, METHOD_PRINT_ERRORS),
     JS_CFUNC_MAGIC_DEF("printMessage", 0, js_commandlineparser_method, METHOD_PRINT_MESSAGE),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "CommandLineParser", JS_PROP_CONFIGURABLE),
 };
 

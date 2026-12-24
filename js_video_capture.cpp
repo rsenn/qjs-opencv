@@ -233,6 +233,7 @@ const JSCFunctionListEntry js_video_capture_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("retrieve", 1, js_video_capture_method, VIDEO_CAPTURE_METHOD_RETRIEVE),
     JS_CFUNC_MAGIC_DEF("release", 0, js_video_capture_method, VIDEO_CAPTURE_METHOD_RELEASE),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "VideoCapture", JS_PROP_CONFIGURABLE),
 
 };

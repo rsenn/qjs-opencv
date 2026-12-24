@@ -1,3 +1,5 @@
+/* not every OpenCV build has the stitching module (build-opencv.sh min profile) */
+#if __has_include(<opencv2/stitching.hpp>)
 #include "js_alloc.hpp"
 #include "js_mat.hpp"
 #include "include/jsbindings.hpp"
@@ -114,6 +116,7 @@ static JSClassDef js_stitcher_class = {
 
 static const JSCFunctionListEntry js_stitcher_proto_funcs[] = {
     JS_CFUNC_DEF("stitch", 2, js_stitcher_stitch),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Stitcher", JS_PROP_CONFIGURABLE),
 };
 
@@ -158,3 +161,4 @@ js_stitcher_export(JSContext* ctx, JSModuleDef* m) {
   JS_AddModuleExport(ctx, m, "Stitcher");
   JS_AddModuleExportList(ctx, m, js_stitcher_constants, countof(js_stitcher_constants));
 }
+#endif /* __has_include(<opencv2/stitching.hpp>) */

@@ -449,6 +449,7 @@ const JSCFunctionListEntry js_filestorage_proto_funcs[] = {
 
     JS_CFUNC_MAGIC_DEF("getNode", 1, js_filestorage_method, METHOD_GETNODE),
 
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "FileStorage", JS_PROP_CONFIGURABLE),
 };
 

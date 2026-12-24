@@ -233,6 +233,7 @@ const JSCFunctionListEntry js_barcode_detector_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("detect", 2, js_barcode_detector_method, METHOD_DETECT),
     JS_CFUNC_MAGIC_DEF("decodeWithType", 4, js_barcode_detector_method, METHOD_DECODE),
     JS_CFUNC_MAGIC_DEF("detectAndDecodeWithType", 4, js_barcode_detector_method, METHOD_DETECT_AND_DECODE),
+    JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "BarcodeDetector", JS_PROP_CONFIGURABLE),
 };
 
