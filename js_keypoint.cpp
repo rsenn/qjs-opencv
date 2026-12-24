@@ -25,7 +25,7 @@ js_keypoint_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSVal
   JSValue proto;
   int optind = 0;
   double size, angle = -1, response = 0;
-  int32_t octave = -1, class_id = -1;
+  int32_t octave = 0, class_id = -1;
   JSPointData<double> pt;
 
   if(!(kp = js_allocate<JSKeyPointData>(ctx)))
@@ -46,16 +46,14 @@ js_keypoint_constructor(JSContext* ctx, JSValueConst new_target, int argc, JSVal
       if(optind < argc) {
         JS_ToFloat64(ctx, &size, argv[optind++]);
 
-        if(optind < argc) {
+        if(optind < argc)
+          JS_ToFloat64(ctx, &angle, argv[optind++]);
+        if(optind < argc)
           JS_ToFloat64(ctx, &response, argv[optind++]);
-
-          if(optind < argc) {
-            JS_ToInt32(ctx, &octave, argv[optind++]);
-
-            if(optind < argc)
-              JS_ToInt32(ctx, &class_id, argv[optind++]);
-          }
-        }
+        if(optind < argc)
+          JS_ToInt32(ctx, &octave, argv[optind++]);
+        if(optind < argc)
+          JS_ToInt32(ctx, &class_id, argv[optind++]);
       }
     }
   }

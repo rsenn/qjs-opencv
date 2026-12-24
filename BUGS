@@ -836,28 +836,6 @@
     cd /mnt/data/Projects/plot-cv/quickjs/tests
     qjsm test_worker.js   # hangs forever, no output, on the installed qjsm
 
-- cvchannel-getter-only-classes-lost-in-encode: `js/cvChannel.js`'s
-  `encode()` walks plain objects via `Object.keys(value)` to recurse into
-  RPC payloads sent through SharedChannel/os.Worker. `cv.Size` (and
-  presumably `cv.Rect`/`cv.Point`/other geometry classes) expose their
-  fields as getters on the prototype, not as own enumerable properties -
-  confirmed `Object.keys(new cv.Size(5,5))` returns `[]` and
-  `JSON.stringify(new cv.Size(5,5))` returns `'{}'` even though
-  `.width`/`.height` read correctly. So passing a `new cv.Size(...)` (or
-  similar) as an argument through `ThreadPool.run()`/`SharedChannel` is
-  silently corrupted into `{}` on the other side, which then fails
-  wherever the receiving cv.* binding requires a valid ksize/size arg
-  (hit this via `GaussianBlur(gray, blurred, new Size(5,5), 0)` in a
-  worker - failed with an opaque error). Worked around in
-  tests/test_threadpool.js by passing a plain `[w, h]` array instead
-  (cv's own arg parsing, e.g. js_size.hpp's `js_size_read`, already
-  accepts arrays or plain objects, not just Size instances) rather than
-  fixing encode() itself.
-
-    import { encode } from '../js/cvChannel.js';
-    import { Size } from 'opencv';
-    console.log(encode(new Size(5, 5)));   // {} - width/height lost
-
 - qjsm-worker-self-reference-drops-messages: on the qjsm build used in
   this project, `new os.Worker(import.meta.url)` (the same file sourced
   as both the main-thread module and the worker's own entry module)

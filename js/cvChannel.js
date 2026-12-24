@@ -7,10 +7,11 @@
 //   Mat        -> { __sab:'mat', rows, cols, type, step, sab }
 //   TypedArray -> { __sab:'ta',  ctor, byteOffset, length, sab }
 //   DataView   -> { __sab:'dv',  byteOffset, byteLength, sab }
+//   Size, ...  -> { __sab:'obj', cls, args }
 //
 // Any other value passes through as-is.
 
-import { Mat } from 'opencv';
+import { DMatch, KeyPoint, Line, Mat, Point, Range, Rect, RotatedRect, Size } from 'opencv';
 
 const TAG = '__sab';
 // Expando marking a Mat as a live view over a SharedArrayBuffer we already
@@ -134,6 +135,21 @@ export function sharedToDataView(d) {
   return new DataView(d.sab, d.byteOffset, d.byteLength);
 }
 
+// ---------- geometry classes ----------
+
+// their fields are prototype getters, so Object.keys() sees nothing: each
+// entry lists the constructor arguments, in order
+const CLASSES = [
+  ['Point', Point, ['x', 'y']],
+  ['Size', Size, ['width', 'height']],
+  ['Rect', Rect, ['x', 'y', 'width', 'height']],
+  ['RotatedRect', RotatedRect, ['center', 'size', 'angle']],
+  ['Range', Range, ['start', 'end']],
+  ['Line', Line, ['x1', 'y1', 'x2', 'y2']],
+  ['KeyPoint', KeyPoint, ['pt', 'size', 'angle', 'response', 'octave', 'class_id']],
+  ['DMatch', DMatch, ['queryIdx', 'trainIdx', 'imgIdx', 'distance']],
+];
+
 // ---------- deep encode / decode ----------
 
 function isTypedArray(v) {
@@ -150,6 +166,8 @@ export function encode(value) {
   if(value instanceof DataView) return dataViewToShared(value);
   if(isTypedArray(value)) return typedArrayToShared(value);
   if(Array.isArray(value)) return value.map(encode);
+  for(const [cls, Ctor, keys] of CLASSES)
+    if(value instanceof Ctor) return { [TAG]: 'obj', cls, args: keys.map(k => encode(value[k])) };
   const out = {};
   for(const k of Object.keys(value)) out[k] = encode(value[k]);
   return out;
@@ -166,6 +184,10 @@ export function decode(value) {
         return sharedToTypedArray(value);
       case 'dv':
         return sharedToDataView(value);
+      case 'obj': {
+        const Ctor = CLASSES.find(([cls]) => cls === value.cls)[1];
+        return new Ctor(...value.args.map(decode));
+      }
       default:
         throw new TypeError(`unknown ${TAG} tag: ${value[TAG]}`);
     }
