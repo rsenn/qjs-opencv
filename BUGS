@@ -663,16 +663,7 @@
   row-0 character (`!`, U+21): zero ink in that cell despite `!` being a
   perfectly ordinary non-empty glyph.
 
-  Worked around (not fixed - this is upstream, same file/line as the two
-  bugs above) in the new terminal preview renderer added this session
-  (`TerminalGlyphRenderer` in `examples/render_font.js`): draws into a
-  generously tall scratch canvas (`fontSize*2 + 4`) at `point.y=0`, then
-  scans for the actual ink row range and crops to that before rendering -
-  sidesteps trusting `point.y` placement math entirely, at the cost of a
-  bit of wasted canvas per render. The grid exporter's row-0 bug is left
-  as-is per this project's "surgical changes" convention (not what this
-  session was asked to fix); worth doing the same generous-canvas-then-crop
-  treatment there if row-0 export fidelity ever matters.
+  Upstream behaviour. examples/render_font.js (preview and sheet export) crops to the measured ink.
 
     import { TextStyle } from './js/cvHighGUI.js';
     import { CV_8UC1, LINE_AA, Mat, Point } from 'opencv';
@@ -680,37 +671,6 @@
     const mat = Mat.zeros(8, 7, CV_8UC1); // sized to size('A').height (8) - looks reasonable, isn't
     style.draw(mat, 'A', new Point(0, 0), 255, -1, LINE_AA);
     console.log([...mat.data].filter(v => v != 0).length); // 0 - nothing drawn, despite 'A' being non-empty
-
-- render_font-single-strike-assumption: `render_font.js`'s `queryFontMetadata()`
-  only captures the FIRST `pixelsize` value fc-query prints
-  (`/^pixelsize=(\d+...)/m`, no `/g`), and `findCrispSize()`/the detail
-  view built on it accordingly only ever report ONE embedded-bitmap-strike
-  size as "the" crisp size. But the bitmap-strike table formats
-  (`EBLC`/`CBLC`/older `bloc`) are explicitly designed to hold a `strikes`
-  array - a single font FILE can legitimately bundle several distinct
-  fixed pixel sizes (e.g. 8/10/12/16px), each a genuine 1-bit/grayscale
-  bitmap, not a scaled copy. Confirmed the tables/API exist and are
-  queryable via fontTools on this machine (`NotoColorEmoji.ttf`'s `CBLC`
-  table, `TTFont(f)['CBLC'].strikes[i].bitmapSizeTable.ppemX/ppemY`) -
-  just didn't happen to find a genuinely multi-strike (>1 entry) file
-  installed locally to verify the multi-size case end-to-end against.
-  Not fixed this session (discovered while answering a direct question,
-  out of scope for the color-mode work in progress) - `queryFontProgramInfo()`
-  (already shells out to fontTools for other program-level facts) is the
-  natural place to add an `EBLC`/`CBLC`/`bloc` strikes list, and
-  `findCrispSize()` would need to report/offer all of them rather than
-  assuming one.
-
-    python3 -c "
-    from fontTools.ttLib import TTFont
-    t = TTFont('/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf', lazy=True)
-    for strike in t['CBLC'].strikes:
-        h = strike.bitmapSizeTable
-        print(h.ppemX, h.ppemY, h.bitDepth)
-    "
-    # -> one strike here (109 109 32) - single-strike on this machine, but
-    # the `strikes` list itself is exactly where a multi-strike font's
-    # sizes would show up if one were installed.
 
 - opencv-freetype-fontscale-truncated-to-int: `TextStyle`'s `fontScale`
   (`js/cvHighGUI.js`) is passed through `js_draw.cpp` to

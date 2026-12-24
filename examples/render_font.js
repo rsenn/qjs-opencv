@@ -16,10 +16,10 @@
 //                                                                  too) and open the scrollable terminal preview list
 import * as std from 'std';
 import * as path from 'path';
-import { statSync, walkSync } from '../../quickjs/qjs-modules/lib/fs.js';
-import { Screen, centeredRect, cursorHide, cursorShow, disableRawMode, enableRawMode, hslToRgb, readKey, setAlternateScreen, setNormalScreen, windowSize, } from '../../quickjs/qjs-modules/lib/terminal.js';
+import { statSync, walkSync } from 'fs';
+import { Screen, centeredRect, cursorHide, cursorShow, disableRawMode, enableRawMode, hslToRgb, readKey, setAlternateScreen, setNormalScreen, windowSize, } from 'terminal';
 import { TextStyle } from '../js/cvHighGUI.js';
-import { CommandLineParser, CV_8UC1, INTER_NEAREST, LINE_AA, Mat, Point, absdiff, countNonZero, imwrite, resize } from 'opencv';
+import { CommandLineParser, CV_8UC1, INTER_NEAREST, LINE_AA, Mat, Point, absdiff, boundingRect, countNonZero, imwrite, resize } from 'opencv';
 
 const KEYS = `
 {help h usage ? |             | print this help and exit}
@@ -197,6 +197,7 @@ function queryFontProgramInfo(fontFile) {
     '    info["outline"] = "CFF" if "CFF " in f else ("glyf" if "glyf" in f else "bitmap-only")',
     '    info["colorTables"] = [t for t in ("COLR", "CPAL", "sbix", "CBDT", "CBLC") if t in f]',
     '    info["embeddedBitmaps"] = ("EBDT" in f) or ("CBDT" in f)',
+    '    info["strikes"] = sorted({s.bitmapSizeTable.ppemY for t in ("EBLC", "CBLC", "bloc") if t in f for s in f[t].strikes})',
     '    info["variableAxes"] = [a.axisTag for a in f["fvar"].axes] if "fvar" in f else []',
     '    hasHinting = False',
     '    try:',
@@ -258,7 +259,16 @@ function queryFontProgramInfo(fontFile) {
 // font currently open in the detail view - never for a whole directory,
 // which is what actually keeps this from "searching forever".
 function findCrispSize(fontFile, meta, programInfo) {
-  if(meta && meta.pixelSize) return { method: 'bitmap-strike', tried: [], best: { size: meta.pixelSize, levels: 0, crisp: true } };
+  // a font may bundle several strikes, each one crisp at its own size
+  const strikes = [...((programInfo && programInfo.strikes) || [])];
+
+  if(meta && meta.pixelSize && !strikes.includes(meta.pixelSize)) strikes.unshift(meta.pixelSize);
+
+  if(strikes.length) {
+    const tried = strikes.map(size => ({ size, levels: 0, crisp: true }));
+
+    return { method: 'bitmap-strike', tried, best: tried.find(t => t.size === (meta && meta.pixelSize)) || tried[0] };
+  }
 
   const candidates = new Set([8, 10, 12, 14, 16, 20, 24, 32]);
   const gridHint = programInfo && programInfo.gridSizeBase;
@@ -765,7 +775,7 @@ function formatCrispSizeLines(crisp) {
   const lines = ['◆ Crisp Render Size', '┄'.repeat(20)];
 
   if(crisp.method === 'bitmap-strike') {
-    lines.push(`✓ embedded bitmap strike, always crisp at ${panelHighlight(crisp.best.size + 'px')}`);
+    lines.push(`✓ embedded bitmap strikes, always crisp at ${crisp.tried.map(t => panelHighlight(t.size + 'px')).join(' ')}`);
     return lines;
   }
 
@@ -1424,58 +1434,45 @@ function exportFontSheet(fontFile, { size, start, end, layout, out } = {}) {
   const style = new TextStyle(fontFile, fontSize);
   const n = endCode - startCode;
 
-  // Measure every glyph individually (not just the whole string at once) so
-  // proportional-width fonts and glyphs with unusual ascent/descent don't
-  // skew a shared cell size derived from an average. Codepoints the font
-  // doesn't map (per fc-query's charset - or all of them, if fc-query gave
-  // no metadata) are skipped entirely: no measurement, no draw, just an
-  // empty cell left at their grid slot.
-  let cellWidth = 0,
-    ascent = 0,
-    descent = 0;
-
-  // See BUGS (opencv-freetype-empty-bbox-garbage-metrics): upstream
-  // FreeType2::getTextSize() returns huge-negative garbage height/baseline
-  // instead of a sane value whenever the glyph's ink bbox is empty. That's
-  // expected/harmless for a lone whitespace glyph (treated as zero-height
-  // below), but if EVERY glyph in the range comes back bogus, it means the
-  // font+size combination itself is broken (e.g. a bitmap-strike font hit at
-  // its own exact native size) - fail clearly instead of crashing later
-  // inside Mat.zeros()/putText with an opaque OpenCV assertion.
-  const isBogus = (h, d) => !Number.isFinite(h) || !Number.isFinite(d) || h < 0 || h > 10000 || Math.abs(d) > 10000;
-
-  let bogusCount = 0;
+  // Measure the ink of every glyph on a scratch canvas. putText() draws all
+  // glyphs on a common baseline at point.y + fontSize, but the ink does not
+  // start at point.y, and getTextSize() does not tell where it does (BUGS:
+  // freetype-puttext-y-ignores-gettextsize-ascent). Codepoints the font
+  // doesn't map (per fc-query's charset) are left as empty grid cells.
+  const scratch = Mat.zeros(fontSize * 3, fontSize * 4, CV_8UC1);
   const metrics = [];
+  let left = 0,
+    right = 0,
+    top = Infinity,
+    bottom = -Infinity;
 
   for(let code = startCode; code < endCode; code++) {
     if(meta && !isCovered(meta.ranges, code)) continue;
 
     const ch = String.fromCodePoint(code);
-    let glyphDescent;
-    const sz = style.size(ch, y => (glyphDescent = y));
 
-    if(isBogus(sz.height, glyphDescent)) {
-      bogusCount++;
-      cellWidth = Math.max(cellWidth, sz.width);
-      metrics.push({ code, ch, glyphAscent: 0, glyphDescent: 0 });
-      continue;
+    scratch.setTo(0);
+    style.draw(scratch, ch, new Point(fontSize, fontSize), 255, -1, LINE_AA);
+
+    const ink = boundingRect(scratch);
+
+    if(ink.width > 0) {
+      left = Math.min(left, ink.x - fontSize);
+      right = Math.max(right, ink.x - fontSize + ink.width);
+      top = Math.min(top, ink.y - fontSize);
+      bottom = Math.max(bottom, ink.y - fontSize + ink.height);
+      right = Math.max(right, style.size(ch).width);
     }
 
-    cellWidth = Math.max(cellWidth, sz.width);
-    ascent = Math.max(ascent, sz.height);
-    descent = Math.max(descent, glyphDescent);
-    metrics.push({ code, ch, glyphAscent: sz.height });
+    metrics.push({ code, ch });
   }
 
   if(metrics.length === 0) throw new Error(`no codepoint in U+${startCode.toString(16)}..U+${(endCode - 1).toString(16)} is covered by this font`);
 
-  if(bogusCount === metrics.length)
-    throw new Error(
-      `getTextSize returned bogus metrics for every glyph at size ${fontSize} - ` +
-        `this font+size combination looks unusable (see BUGS: opencv-freetype-empty-bbox-garbage-metrics); try a different --size`,
-    );
+  if(bottom < top) throw new Error(`no glyph renders any ink at size ${fontSize} - try a different --size`);
 
-  const cellHeight = ascent + descent;
+  const cellWidth = right - left;
+  const cellHeight = bottom - top;
   const { cols, rows } = gridSize(n, layout, cellWidth, cellHeight);
 
   const sheet = Mat.zeros(rows * cellHeight, cols * cellWidth, CV_8UC1);
@@ -1485,20 +1482,14 @@ function exportFontSheet(fontFile, { size, start, end, layout, out } = {}) {
   // one number instead of x/y - a consumer recovers the cell position as
   // `col = index % cols, row = Math.floor(index / cols)` (or `index &
   // (cols - 1)` / `index >>> Math.log2(cols)`, since cols is a power of 2).
-  const glyphs = metrics.map(({ code, ch, glyphAscent }) => {
+  const glyphs = metrics.map(({ code, ch }) => {
     const index = code - startCode;
     const col = index % cols;
     const row = Math.floor(index / cols);
-    const x = col * cellWidth;
-    const y = row * cellHeight;
 
-    // Draw.text's `point` is the glyph box's top-left corner, not its
-    // baseline - offset by (ascent - glyphAscent) so every glyph's baseline
-    // lands on the same row within its cell regardless of its own ascent.
-    //
     // [255] (a 1-element color array) silently draws nothing here - see
     // BUGS (js_color_read-drops-short-arrays) - so pass a plain scalar.
-    style.draw(sheet, ch, new Point(x, y + (ascent - glyphAscent)), 255, -1, LINE_AA);
+    style.draw(sheet, ch, new Point(col * cellWidth - left, row * cellHeight - top), 255, -1, LINE_AA);
 
     return { code, char: ch, index };
   });
