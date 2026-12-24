@@ -817,6 +817,8 @@ when the weights are missing).
   sub-part, part and whole subject. **The model's own score is not a quality
   ranking** (a partial mask can outscore the whole subject), so an editor should
   show the candidates and let the user choose; `best` is only the highest score.
+- **Empty candidates:** an empty mask among the candidates that are not picked gets no file and no
+  `candidates[]` entry, only a warning.
 - **Latency:** `--preview-size N` runs the whole cut on a photo reduced to N px
   (all coordinates in the result are then in those pixels, `scale` and
   `original` say how to map back): 1024 on a 12 MP photo takes 0.8 s and 240 MB.

@@ -1779,7 +1779,18 @@ function renderSegment(ctx, k, o, phase) {
     let soft = softOf(index);
 
     const own = isMain ? o : { ...o, out: file, restOut: undefined, maskOut: undefined, outlineOut: undefined, preview: undefined, splitDir: undefined };
-    const result = cutFromSoft({ opts: own, img, soft, subjects: 'largest', minArea: o.minArea ?? 0.0002, seeds: taps, timings: isMain ? timings : {}, warnings: isMain ? warnings : [], t0, command: 'segment', extra: {} });
+    let result;
+
+    try {
+      result = cutFromSoft({ opts: own, img, soft, subjects: 'largest', minArea: o.minArea ?? 0.0002, seeds: taps, timings: isMain ? timings : {}, warnings: isMain ? warnings : [], t0, command: 'segment', extra: {} });
+    } catch(err) {
+      // an empty mask among the other candidates must not take the picked one with it
+      if(isMain || err.code != 'E_METHOD') throw err;
+
+      warnings.push('candidate ' + index + ' is empty and was left out');
+      continue;
+    }
+
 
     list.push({ index, score: Number(found[index].score.toFixed(4)), path: file, picked: isMain, coverage: result.mask.coverage, bbox: result.bbox });
     if(isMain) main = result;
