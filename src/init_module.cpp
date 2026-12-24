@@ -187,7 +187,7 @@ js_opencv_init(JSContext* ctx, JSModuleDef* m) {
   return 0;
 }
 
-#ifdef JS_OPENCV_MODULE
+#if defined(JS_SHARED_LIBRARY) && defined(JS_OPENCV_MODULE)
 #define JS_INIT_MODULE js_init_module
 #else
 #define JS_INIT_MODULE js_init_module_opencv

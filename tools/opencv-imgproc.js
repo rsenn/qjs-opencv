@@ -2197,6 +2197,9 @@ function parsePath(d) {
   return subpaths;
 }
 
+const MAX_VERTICES = 100000;
+const MAX_CROSSINGS = 4000000;
+
 // append the flattened cubic (without its first point), 0.25 px tolerance
 function flattenCubic(out, p0, p1, p2, p3, depth = 0) {
   const dx = p3[0] - p0[0], dy = p3[1] - p0[1];
@@ -2204,6 +2207,8 @@ function flattenCubic(out, p0, p1, p2, p3, depth = 0) {
   const dist = p => (len > 1e-9 ? Math.abs((p[0] - p0[0]) * dy - (p[1] - p0[1]) * dx) / len : Math.hypot(p[0] - p0[0], p[1] - p0[1]));
 
   if(depth >= 16 || (dist(p1) <= 0.25 && dist(p2) <= 0.25)) {
+    if(out.length >= MAX_VERTICES) fail('E_TOO_LARGE', 'shape has too many vertices');
+
     out.push(p3);
     return;
   }
@@ -2282,7 +2287,7 @@ function shapeOutlines(opts, w, h) {
 
   if(!outlines.length || outlines.some(p => p.length < 3)) fail('E_BAD_SHAPE', 'every outline needs at least 3 points');
   if(!outlines.every(p => p.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1])))) fail('E_BAD_SHAPE', 'shape has a non-finite coordinate');
-  if(outlines.reduce((n, p) => n + p.length, 0) > 100000) fail('E_TOO_LARGE', 'shape has too many vertices');
+  if(outlines.reduce((n, p) => n + p.length, 0) > MAX_VERTICES) fail('E_TOO_LARGE', 'shape has too many vertices');
 
   return outlines;
 }
@@ -2296,6 +2301,7 @@ function rasterise(outlines, w, h, fillRule, supersample, maxPixels = 64000000) 
   while(ss > 1 && w * h * ss * ss > maxPixels) ss--;
 
   const bw = w * ss, bh = h * ss;
+  let crossed = 0;
   const rows = Array.from({ length: bh }, () => []);
 
   for(const poly of outlines)
@@ -2307,7 +2313,11 @@ function rasterise(outlines, w, h, fillRule, supersample, maxPixels = 64000000) 
       const top = Math.min(y0, y1), bottom = Math.max(y0, y1);
       const last = Math.min(bh, Math.ceil(bottom * ss - 0.5));
 
-      for(let j = Math.max(0, Math.ceil(top * ss - 0.5)); j < last; j++) rows[j].push([x0 + (((j + 0.5) / ss - y0) / (y1 - y0)) * (x1 - x0), y1 > y0 ? 1 : -1]);
+      const first = Math.max(0, Math.ceil(top * ss - 0.5));
+
+      if((crossed += Math.max(0, last - first)) > MAX_CROSSINGS) fail('E_TOO_LARGE', 'shape is too complex to rasterise');
+
+      for(let j = first; j < last; j++) rows[j].push([x0 + (((j + 0.5) / ss - y0) / (y1 - y0)) * (x1 - x0), y1 > y0 ? 1 : -1]);
     }
 
   const big = new cv.Mat(bh, bw, cv.CV_8UC1, new cv.Scalar(0));

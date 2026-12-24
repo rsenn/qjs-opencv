@@ -51,4 +51,17 @@ tests({
   'calibrateCameraExtended() exists'() {
     eq(typeof cv.calibrateCameraExtended, 'function');
   },
+  'readNetFromTensorflow() reports a bad model'() {
+    for(const args of [['/nonexistent/model.pb'], [new ArrayBuffer(8)], ['/nonexistent/model.pb', undefined, 0]]) {
+      let message = '';
+
+      try {
+        cv.readNetFromTensorflow(...args);
+      } catch(e) {
+        message = e.message;
+      }
+
+      assert(message.length > 0 && !/removed/.test(message));
+    }
+  },
 });

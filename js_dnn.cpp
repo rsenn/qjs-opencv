@@ -2506,50 +2506,56 @@ js_dnn_func(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]
         break;
       }
 
+      /* readNetFromTensorflow(model, config?, engine?): paths, or ArrayBuffers with
+         an optional byte length after each; engine needs OpenCV 5 */
       case DNN_READNETFROMTENSORFLOW: {
-#if defined(CV_VERSION_MAJOR) && CV_VERSION_MAJOR < 5
+        if(argc < 1)
+          return JS_ThrowTypeError(ctx, "readNetFromTensorflow(model, config, engine)");
+
         int argi = 0;
+        const uint8_t* buf[2] = {nullptr, nullptr};
+        size_t len[2] = {0, 0};
+        std::string path[2];
+        const bool buffers = js_is_arraybuffer(ctx, argv[0]);
 
-        if(js_is_arraybuffer(ctx, argv[argi])) {
-          size_t size, size2;
-          uint8_t* ptr = JS_GetArrayBuffer(ctx, &size2, argv[argi++]);
+        for(int i = 0; i < 2 && argi < argc && !JS_IsUndefined(argv[argi]); i++) {
+          if(buffers) {
+            if(!js_is_arraybuffer(ctx, argv[argi]))
+              break;
 
-          if(argc > argi && JS_IsNumber(argv[argi])) {
-            js_value_to(ctx, argv[argi++], size);
+            buf[i] = JS_GetArrayBuffer(ctx, &len[i], argv[argi++]);
 
-            if(size > size2)
-              size = size2;
-          } else
-            size = size2;
+            if(argi < argc && JS_IsNumber(argv[argi])) {
+              size_t n = 0;
 
-          size_t msize, msize2;
-          uint8_t* mptr;
+              js_value_to(ctx, argv[argi++], n);
+              len[i] = std::min(n, len[i]);
+            }
+          } else {
+            if(!JS_IsString(argv[argi]))
+              break;
 
-          if(argc > argi) {
-            mptr = JS_GetArrayBuffer(ctx, &msize2, argv[argi++]);
-
-            if(argc > argi && JS_IsNumber(argv[argi])) {
-              js_value_to(ctx, argv[argi++], msize);
-
-              if(msize > msize2)
-                msize = msize2;
-            } else
-              msize = msize2;
+            js_value_to(ctx, argv[argi++], path[i]);
           }
-
-          ret = js_net_new(ctx, cv::dnn::readNetFromTensorflow(reinterpret_cast<const char*>(ptr), size, reinterpret_cast<const char*>(mptr), msize));
-        } else {
-          std::string prototxt, tensorflowModel;
-
-          js_value_to(ctx, argv[0], prototxt);
-          js_value_to(ctx, argv[1], tensorflowModel);
-
-          ret = js_net_new(ctx, cv::dnn::readNetFromTensorflow(prototxt, tensorflowModel));
         }
+
+        /* an omitted config: skip over it to reach the engine */
+        if(argi == 1 && argc > 1 && JS_IsUndefined(argv[1]))
+          argi = 2;
+
+#ifdef HAVE_OPENCV_DNN_NEW_ENGINE
+        int32_t engine = cv::dnn::ENGINE_AUTO;
+
+        if(argi < argc)
+          JS_ToInt32(ctx, &engine, argv[argi]);
+
+        JSNetData n = buffers ? cv::dnn::readNetFromTensorflow(reinterpret_cast<const char*>(buf[0]), len[0], reinterpret_cast<const char*>(buf[1]), len[1], engine)
+                              : cv::dnn::readNetFromTensorflow(path[0], path[1], engine);
 #else
-        // OpenCV 5 fallback: throw a JavaScript type error if called at runtime
-        ret = JS_ThrowTypeError(ctx, "readNetFromTensorflow is removed in OpenCV 5");
+        JSNetData n = buffers ? cv::dnn::readNetFromTensorflow(reinterpret_cast<const char*>(buf[0]), len[0], reinterpret_cast<const char*>(buf[1]), len[1])
+                              : cv::dnn::readNetFromTensorflow(path[0], path[1]);
 #endif
+        ret = js_net_new(ctx, net_proto, n);
         break;
       }
 
