@@ -55,7 +55,7 @@ done.
 **Open:**
 - [ ] [10] `budgetMs`
 - [ ] [3] register in `tool-registry` (`tools.yaml`, needs the user's approval)
-- [ ] [2] EXIF orientation behaviour of `imread` on a rotated JPEG still unchecked
+- [x] [2] EXIF orientation: `imread` applies it (checked 2026-12-24), `info` reports `orientationApplied`
 - [ ] [7.2] SVG arcs in `--path` (optional in the spec)
 
 ## getScreenResolution() build-config fix (2026-09-08, root cause fixed 2026-09-09)
