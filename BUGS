@@ -784,15 +784,6 @@
     cand.mul(q); // throws: Mat dimensions mismatch (3x4 vs 4x1)
 
 
-- mat-size-ctor-type-ignored: `new Mat(size, type)` with a Size object as first argument does not take
-  the second argument as the Mat type: `new Mat(new Size(10, 10), CV_8UC3)` reports `channels() == 1` and a
-  depth of 16 (the type constant itself). Found 2026-09 (js_mat.cpp constructor overloads); confirmed again
-  2026-11-24. Check the `Mat(Size, type)` overload against opencv.js's `new cv.Mat(size, type)`.
-
-    import { Mat, Size } from 'opencv';
-    const m = new Mat(new Size(10, 10), 16); // meant to be CV_8UC3
-    console.log(m.channels(), m.depth()); // 1, 16 - not 3, 8
-
 - highgui-gtk-getwindowproperty-unimplemented: `cv::getWindowProperty(name,
   prop_id)` (js_highgui.cpp:js_cv_get_window_property) always returns -1 for
   EVERY prop_id on this build's GTK backend, even `WND_PROP_VISIBLE` queried
