@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-OpenCV bindings for QuickJS (https://bellard.org/quickjs/). The build produces a single shared module `opencv.so` (plus a set of per-class `quickjs-*.so` modules) that is loaded from JS as `import * as cv from 'opencv'`. The project is the C++/JS sister to `plot-cv` and is used for live-coding OpenCV pipelines from the qjs REPL.
+OpenCV bindings for QuickJS (https://bellard.org/quickjs/). The build produces a single shared module `opencv.so` that is loaded from JS as `import * as cv from 'opencv'`. The project is the C++/JS sister to `plot-cv` and is used for live-coding OpenCV pipelines from the qjs REPL.
 
 A parent `CLAUDE.md` at `/mnt/data/Projects/plot-cv/CLAUDE.md` provides behavioral guidelines (think before coding, simplicity first, surgical changes, goal-driven execution). Those apply here too.
 
@@ -91,9 +91,11 @@ Each `js_<thing>.cpp` is a self-contained binding for one OpenCV class or module
 
 `src/init_module.cpp` is the entry point — `JS_INIT_MODULE` calls per-file `js_*_init` functions to register classes and exports.
 
-### `cmake/JSBindings.cmake` is the wiring
+### The CMake wiring
 
-`make_shared_module(opencv ${OPENCV_SOURCES})` (in `CMakeLists.txt`) compiles everything into one `opencv.so`. The per-class shared modules (`quickjs-mat`, `quickjs-point`, etc.) are only built when `make_js_bindings()` is invoked — in that branch the explicit `target_link_libraries(quickjs-cv quickjs-mat ...)` chain in `JSBindings.cmake` defines the inter-module dependency graph. Read that block before splitting or adding a new `js_<x>.cpp` so the inter-module reference graph stays acyclic.
+`make_module(opencv ${OPENCV_SOURCES})` from the shared `cmake/QuickJSModule.cmake` compiles everything into one
+`opencv.so` (target `qjs-opencv`); it reads `opencv_LIBRARIES` and `opencv_LINK_DIRECTORIES`. `cmake/QuickJSModule.cmake`
+is a canonical copy (`quickjs-native-bindings` skill, `cmake-sync.sh`), do not edit it here.
 
 ### `include/jsbindings.hpp` is the helper layer
 
@@ -156,7 +158,7 @@ The `qjsm` binary supports ES modules natively. Do NOT use `qjs` or `-m`/`--modu
 - **Use `JS_CFUNC_MAGIC_DEF` for method groups.** When adding a set of related methods to a binding file, always use magic dispatch: one handler function with a switch on the magic value, registered via `JS_CFUNC_MAGIC_DEF`. Don't create separate C++ functions per method. This matches existing patterns like `js_imgproc_shape()`, `js_mat_expr()`, `js_contour_psimpl()`.
 - **Namespace non-standard extensions.** Custom utilities like psimpl go under a namespace object (e.g., `cv.psimpl.douglasPeucker`), mirroring how `cv.dnn.*` is done in `js_dnn.cpp`. Use `JS_OBJECT_DEF` with the function list to create the namespace in the exports array.
 - Match the existing style — `.clang-format` and `.cmake-format` are checked in; don't reflow files you didn't touch.
-- New bindings go in their own `js_<name>.cpp` + matching `.hpp`. `CMakeLists.txt`'s `file(GLOB OPENCV_SOURCES js_*.[ch]pp ...)` picks them up automatically, but if the module depends on another one (e.g. mat → size), add the `target_link_libraries(...)` line in `cmake/JSBindings.cmake`.
+- New bindings go in their own `js_<name>.cpp` + matching `.hpp`. `CMakeLists.txt`'s `file(GLOB OPENCV_SOURCES js_*.[ch]pp ...)` picks them up automatically.
 - The `js_<name>.cpp` skeleton: one `JSClassID`, one `JSClassDef` with a finalizer, `js_<name>_proto_funcs` table, `js_<name>_static_funcs`, and a `js_<name>_init(ctx, m)` function called from `init_module.cpp`.
 - Prefer the `js_value_to` / `js_value_from` templates over hand-rolled `JS_To*` calls — they already cover `cv::Vec`, `cv::Scalar_`, `std::vector<T>`, `cv::Range`.
 - **Mat typed data views are now implemented.** Mat has `.data`, `.data8S`, `.data16U`, `.data16S`, `.data32S`, `.data32F`, `.data64F` properties returning typed array views of the pixel buffer (via `js_typedarray<T>::from_buffer()` template). The legacy `.array` property is disabled but `.buffer` (raw ArrayBuffer) remains.

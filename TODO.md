@@ -741,7 +741,9 @@ that only works for free functions, not class members, and overloads must be che
 
 ## Open work after the BUGS triage (2026-11-24, updated 2026-12-24)
 
-- [ ] **cmake: canonical QuickJSModule.cmake** (`quickjs-module-cmake-not-canonical`): adopt `quickjs_module_options`/`make_module`, replace `make_shared_module`/`make_static_module` in `cmake/JSBindings.cmake`, reconcile Functions/Checks/Compat/UseMultiArch; check `cmake-sync.sh status` afterwards.
+- [x] **cmake: canonical QuickJSModule.cmake**: `make_module(opencv)`, `cmake/JSBindings.cmake` removed (2026-12-24).
+  Functions/Checks/Compat/UseMultiArch wait for canonical copies on the skill side. Cross targets (MinGW, Android,
+  Emscripten: static only there now) are not rebuilt yet.
 - [ ] **Verify the no-quickjs configure on the real Termux phone** and on a clean machine without network (BUILD_QUICKJS=AUTO clones or uses the parent tree; a clone needs network and submodule access, cross builds need a host qjsc).
 - [ ] Not ours, kept for reference: `qjs-swallows-uncaught-exceptions-with-native-module`, the `os.Worker` message-loss entries, `onnx-importer-rejects-dynamic-shape-graphs` (verify through ENGINE_ORT once an ORT-enabled OpenCV exists), the freetype `putText` findings, `highgui-gtk-getwindowproperty-unimplemented`.
 - [ ] Skill side: canonical `FindQuickJS.cmake` only loads `Compat.cmake` when `addprefix` is missing, so a project with `Functions.cmake` but no `Compat.cmake` fails on `message_table` (qjs-opencv includes both explicitly as a workaround); recorded in `~/Sources/rsenn/skills/TODO.md`.

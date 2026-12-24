@@ -514,8 +514,6 @@ similar-looking symptom without checking how its mask was built first.]
   the GUI rewrite is the same code path but not independently re-run
   live.
 
-- quickjs-module-cmake-not-canonical: cmake/QuickJSModule.cmake and cmake/JSBindings.cmake (`make_shared_module`,
-  `make_static_module`, `make_js_bindings`) are still project-private; the canonical QuickJSModule.cmake
-  (`quickjs_module_options`, `make_module`, `BUILD_SHARED`/`BUILD_STATIC`, `quickjs-<name>.module.cmake`) is not
-  adopted (`cmake-sync.sh status`: ! for qjs-opencv). Functions/Checks/Compat/UseMultiArch are also unreconciled.
-  Only FindQuickJS.cmake and BuildQuickJS.cmake are canonical here (2026-11-24).
+- quickjs-module-cmake-not-canonical: cmake/Functions, Checks, Compat and UseMultiArch.cmake are still this
+  project's variants; the quickjs-native-bindings skill has no canonical copy to sync them from (`cmake-sync.sh
+  status`). QuickJSModule.cmake is canonical since 2026-12-24.

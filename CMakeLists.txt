@@ -35,7 +35,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Compat.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/FindQuickJS.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/FindOpenCV.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/QuickJSModule.cmake)
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/JSBindings.cmake)
+quickjs_module_options()
 
 if(UNIX AND NOT APPLE)
   include(GNUInstallDirs)
@@ -162,7 +162,7 @@ if(HAVE_OPENCV2_FREETYPE_HPP AND OPENCV_FREETYPE)
 
   if(FREETYPE_FOUND)
     include_directories(${FREETYPE_INCLUDE_DIRS})
-    list(APPEND jsbindings_LIBRARIES ${FREETYPE_LIBRARIES})
+    list(APPEND opencv_LIBRARIES ${FREETYPE_LIBRARIES})
     add_definitions(-DHAVE_RAW_FREETYPE2)
   endif(FREETYPE_FOUND)
 else(HAVE_OPENCV2_FREETYPE_HPP AND OPENCV_FREETYPE)
@@ -528,9 +528,9 @@ if(USE_LCCV)
       CACHE PATH "liblccv library directory")
 
   link_directories(${LCCV_LIBRARY_DIR})
-  list(APPEND jsbindings_LINK_DIRECTORIES ${LCCV_LIBRARY_DIR})
+  list(APPEND opencv_LINK_DIRECTORIES ${LCCV_LIBRARY_DIR})
   # the target, not -llccv: an installed liblccv.so (older, other libcamera/OpenCV) would shadow the in-tree one
-  list(APPEND jsbindings_LIBRARIES liblccv)
+  list(APPEND opencv_LIBRARIES liblccv)
 endif(USE_LCCV)
 #endif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/LCCV")
 
@@ -543,42 +543,60 @@ endif(USE_LCCV)
 #
 #make_module(opencv init_module.cpp)
 
-list(APPEND jsbindings_LINK_DIRECTORIES ${OPENCV_LIBDIR})
-list(
-  APPEND
-  jsbindings_LIBRARIES
-  ${QUICKJS_LIBRARY}
+# make_module() reads <name>_LINK_DIRECTORIES and <name>_LIBRARIES
+list(APPEND opencv_LINK_DIRECTORIES ${OPENCV_LIBDIR})
+list(APPEND opencv_LIBRARIES
   ${PNG_LINK_LIBRARIES}
   ${OPENCV_XIMGPROC_LIBRARY}
   ${OPENCV_XFEATURES2D_LIBRARY}
   ${OPENCV_FREETYPE_LIBRARY}
   ${OPENCV_BGSEGM_LIBRARY}
   ${OPENCV_EXTRA_LIBRARIES}
-  ${OPENCV_LIBRARIES})
+  ${OPENCV_LIBRARIES}
+  ${OpenCV_LIBS})
 
 if(USE_LCCV)
-  list(APPEND jsbindings_LIBRARIES ${LIBCAMERA_ALL_LIBRARIES})
+  list(APPEND opencv_LIBRARIES ${LIBCAMERA_ALL_LIBRARIES})
 endif(USE_LCCV)
 
-#dump(LCCV_LIBRARY_DIR)
-#dump(jsbindings_LIBRARIES)
+if(WIN32 OR MINGW)
+  set(QUICKJS_LIBRARY_DIR "${QUICKJS_PREFIX}/bin")
+  set(QUICKJS_MODULE_DEPENDENCIES quickjs)
+endif(WIN32 OR MINGW)
 
-make_shared_module(opencv ${OPENCV_SOURCES})
+set(QUICKJS_MODULE_CFLAGS "-fvisibility=hidden")
+
+make_module(opencv ${OPENCV_SOURCES})
+
+# what make_module() does not know about: where OpenCV lives and the install prefix
+set(OPENCV_TARGETS)
+
+foreach(T qjs-opencv qjs-opencv-static)
+  if(TARGET ${T})
+    list(APPEND OPENCV_TARGETS ${T})
+    target_compile_definitions(${T} PRIVATE CONFIG_PREFIX="${CMAKE_INSTALL_PREFIX}")
+    target_include_directories(${T} PUBLIC ${OpenCV_INCLUDE_DIRS})
+  endif(TARGET ${T})
+endforeach()
+
+if(TARGET qjs-opencv)
+  # not only the module dir, which make_module() sets: OpenCV and libcamera live elsewhere
+  set_target_properties(qjs-opencv PROPERTIES INSTALL_RPATH "${CMAKE_INSTALL_RPATH}")
+endif(TARGET qjs-opencv)
 
 # Force-included into every TU so that a cv::Exception escaping any binding
 # becomes a catchable JS exception instead of unwinding through QuickJS's C
 # frames into std::terminate(). It shadows the JS_CFUNC_*/JS_CGETSET_*/JS_CTOR_*
 # macros, so it has to be seen before any function table - hence -include rather
 # than a #include in each file. See include/js_exception_guard.hpp.
-target_compile_options(
-  quickjs-opencv PRIVATE
-  "$<$<COMPILE_LANGUAGE:CXX>:-include${CMAKE_CURRENT_SOURCE_DIR}/include/js_exception_guard.hpp>")
+foreach(T ${OPENCV_TARGETS})
+  target_compile_options(
+    ${T} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-include${CMAKE_CURRENT_SOURCE_DIR}/include/js_exception_guard.hpp>")
 
-if(USE_LCCV)
-  add_dependencies(quickjs-opencv liblccv)
-endif(USE_LCCV)
-
-# make_static_module(opencv init_module.cpp)
+  if(USE_LCCV)
+    add_dependencies(${T} liblccv)
+  endif(USE_LCCV)
+endforeach()
 
 if(OPENCV_FREETYPE_LIBRARY)
   message(STATUS "OpenCV freetype: ${OPENCV_FREETYPE_LIBRARY}")
@@ -609,7 +627,7 @@ endif(EXIV2_FOUND)
 
 # tests/unittests/*.js (tinytest-based) run under qjsm against the
 # freshly built opencv.so - QUICKJS_MODULE_PATH points at this build
-# directory (where make_shared_module() puts it) rather than any
+# directory (where make_module() puts it) rather than any
 # previously installed copy. tinytest.js itself isn't a test file.
 enable_testing()
 

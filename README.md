@@ -1,6 +1,6 @@
 # qjs-opencv
 
-OpenCV bindings for [QuickJS](https://bellard.org/quickjs/), compiled into a single loadable module `opencv.so` (plus optional per-class `quickjs-*.so` modules). Import it as:
+OpenCV bindings for [QuickJS](https://bellard.org/quickjs/), compiled into a single loadable module `opencv.so`. Import it as:
 
 ```js
 import * as cv from 'opencv';
