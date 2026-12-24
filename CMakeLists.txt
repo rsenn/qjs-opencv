@@ -226,6 +226,8 @@ if(USE_BARCODE)
 endif()
 
 check_include_cxx_def(opencv2/photo/segmentation.hpp HAVE_OPENCV2_PHOTO_SEGMENTATION_HPP)
+# OpenCV 4 has IntelligentScissorsMB in imgproc
+check_include_cxx_def(opencv2/imgproc/segmentation.hpp HAVE_OPENCV2_IMGPROC_SEGMENTATION_HPP)
 check_include_cxx_def(opencv2/ximgproc.hpp HAVE_OPENCV2_XIMGPROC_HPP)
 check_include_cxx_def(opencv2/alphamat.hpp HAVE_OPENCV2_ALPHAMAT_HPP
                       HAVE_OPENCV2_ALPHAMAT_HPP)

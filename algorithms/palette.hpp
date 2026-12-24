@@ -20,7 +20,7 @@ palette_read(JSContext* ctx, JSValueConst arr, Container& out, float factor = 1.
     js_array_to(ctx, item, scalar);
     JS_FreeValue(ctx, item);
 
-    std::transform(&scalar[0], &scalar[4], color.arr.begin(), [factor](double val) -> uint8_t { return val * factor; });
+    std::transform(scalar.val, scalar.val + 4, color.arr.begin(), [factor](double val) -> uint8_t { return val * factor; });
 
     out.push_back(color);
   }

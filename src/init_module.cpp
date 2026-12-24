@@ -54,7 +54,7 @@ extern "C" int js_range_init(JSContext*, JSModuleDef*);
 extern "C" int js_psimpl_init(JSContext*, JSModuleDef*);
 extern "C" int js_xphoto_init(JSContext*, JSModuleDef*);
 extern "C" int js_alphamat_init(JSContext*, JSModuleDef*);
-#ifdef HAVE_OPENCV2_PHOTO_SEGMENTATION_HPP
+#if defined(HAVE_OPENCV2_PHOTO_SEGMENTATION_HPP) || defined(HAVE_OPENCV2_IMGPROC_SEGMENTATION_HPP)
 extern "C" int js_intelligent_scissors_init(JSContext*, JSModuleDef*);
 #endif
 
@@ -110,7 +110,7 @@ extern "C" void js_range_export(JSContext*, JSModuleDef*);
 extern "C" void js_psimpl_export(JSContext*, JSModuleDef*);
 extern "C" void js_xphoto_export(JSContext*, JSModuleDef*);
 extern "C" void js_alphamat_export(JSContext*, JSModuleDef*);
-#ifdef HAVE_OPENCV2_PHOTO_SEGMENTATION_HPP
+#if defined(HAVE_OPENCV2_PHOTO_SEGMENTATION_HPP) || defined(HAVE_OPENCV2_IMGPROC_SEGMENTATION_HPP)
 extern "C" void js_intelligent_scissors_export(JSContext*, JSModuleDef*);
 #endif
 
@@ -180,7 +180,7 @@ js_opencv_init(JSContext* ctx, JSModuleDef* m) {
 #ifdef HAVE_OPENCV2_ALPHAMAT_HPP
   js_alphamat_init(ctx, m);
 #endif
-#ifdef HAVE_OPENCV2_PHOTO_SEGMENTATION_HPP
+#if defined(HAVE_OPENCV2_PHOTO_SEGMENTATION_HPP) || defined(HAVE_OPENCV2_IMGPROC_SEGMENTATION_HPP)
   js_intelligent_scissors_init(ctx, m);
 #endif
 
@@ -264,7 +264,7 @@ JS_INIT_MODULE(JSContext* ctx, const char* module_name) {
 #ifdef HAVE_OPENCV2_ALPHAMAT_HPP
   js_alphamat_export(ctx, m);
 #endif
-#ifdef HAVE_OPENCV2_PHOTO_SEGMENTATION_HPP
+#if defined(HAVE_OPENCV2_PHOTO_SEGMENTATION_HPP) || defined(HAVE_OPENCV2_IMGPROC_SEGMENTATION_HPP)
   js_intelligent_scissors_export(ctx, m);
 #endif
 

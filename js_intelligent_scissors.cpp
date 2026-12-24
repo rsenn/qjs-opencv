@@ -6,10 +6,14 @@
 #include <quickjs.h>
 #include <stddef.h>
 #include <new>
+#if defined(HAVE_OPENCV2_PHOTO_SEGMENTATION_HPP) || defined(HAVE_OPENCV2_IMGPROC_SEGMENTATION_HPP)
 #ifdef HAVE_OPENCV2_PHOTO_SEGMENTATION_HPP
 #include <opencv2/photo/segmentation.hpp>
+#else
+#include <opencv2/imgproc/segmentation.hpp>
+#endif
 
-/* cv::segmentation::IntelligentScissorsMB (opencv2/photo/segmentation.hpp)
+/* cv::segmentation::IntelligentScissorsMB (opencv2/photo or imgproc)
  * is a plain default-constructible value type (no cv::Ptr/create*
  * factory, unlike CLAHE/BackgroundSubtractor), so it's stored directly by
  * value in the opaque block - same shape as js_dmatch.cpp's DMatch, not
@@ -220,4 +224,4 @@ js_intelligent_scissors_export(JSContext* ctx, JSModuleDef* m) {
   JS_AddModuleExport(ctx, m, "segmentation_IntelligentScissorsMB");
 }
 
-#endif /* defined(HAVE_OPENCV2_PHOTO_SEGMENTATION_HPP) */
+#endif /* HAVE_OPENCV2_{PHOTO,IMGPROC}_SEGMENTATION_HPP */
