@@ -62,6 +62,11 @@ The binding surface is intentionally driven by what `plot-cv` pipelines need, no
 
 Partially bound modules worth knowing about: `features2d` (only `drawKeypoints` — the detector/descriptor/matcher classes themselves, e.g. `ORB`, `BFMatcher`, are not exposed as `cv.*` bindings, unlike `js_feature2d.cpp`'s name might suggest), `objdetect` (only ArUco draw helpers — no `CascadeClassifier`/`HOGDescriptor`/QR code detection), `video` (background subtractors only — no optical flow, Kalman/particle filters, or object tracking).
 
+## Command-line tools
+
+- `opencv-imgproc` (`tools/opencv-imgproc.js`): background removal and clipping, see [doc/opencv-imgproc.md](doc/opencv-imgproc.md)
+- `exif-find` (`tools/exif-find.cpp`): find pictures by capture month and GPS position, see [doc/exif-find.md](doc/exif-find.md)
+
 ## Binding coverage
 
 `scripts/binding_coverage.js` measures this precisely rather than by inspection: it diffs `opencv.so`'s imported (undefined) mangled symbols against each `libopencv_*.so`'s exported symbols, classifying each as an implemented/missing class constructor or free function.
