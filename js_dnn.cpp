@@ -9,7 +9,9 @@
 #include <opencv2/dnn.hpp>
 
 using JSNetData = cv::dnn::Net;
+#if JS_CV_SINCE(4, 8)
 using JSImage2BlobParamsData = cv::dnn::Image2BlobParams;
+#endif
 using JSLayerData = cv::Ptr<cv::dnn::Layer>;
 
 /* No generic js_value_from(cv::RotatedRect) exists elsewhere (js_rotated_rect.hpp
@@ -37,7 +39,7 @@ constexpr DataLayout DNN_LAYOUT_NCDHW = cv::DNN_LAYOUT_NCDHW;
 constexpr DataLayout DNN_LAYOUT_NHWC = cv::DNN_LAYOUT_NHWC;
 constexpr DataLayout DNN_LAYOUT_NDHWC = cv::DNN_LAYOUT_NDHWC;
 constexpr DataLayout DNN_LAYOUT_PLANAR = cv::DNN_LAYOUT_PLANAR;
-#else
+#elif JS_CV_SINCE(4, 8)
 using DataLayout = cv::dnn::DataLayout;
 constexpr DataLayout DNN_LAYOUT_UNKNOWN = cv::dnn::DNN_LAYOUT_UNKNOWN;
 constexpr DataLayout DNN_LAYOUT_ND = cv::dnn::DNN_LAYOUT_ND;
@@ -244,12 +246,14 @@ js_net_method(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv
         break;
       }
 
+#if JS_CV_SINCE(4, 10)
       case DNN_NET_DUMPTOPBTXT: {
         cv::String path;
         js_value_to(ctx, argv[0], path);
         dn->dumpToPbtxt(path);
         break;
       }
+#endif
 
       case DNN_NET_ENABLEFUSION: {
         BOOL fusion = FALSE;
@@ -610,7 +614,9 @@ const JSCFunctionListEntry js_net_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("connect", 2, js_net_method, DNN_NET_CONNECT),
     JS_CFUNC_MAGIC_DEF("dump", 0, js_net_method, DNN_NET_DUMP),
     JS_CFUNC_MAGIC_DEF("dumpToFile", 1, js_net_method, DNN_NET_DUMPTOFILE),
+#if JS_CV_SINCE(4, 10)
     JS_CFUNC_MAGIC_DEF("dumpToPbtxt", 1, js_net_method, DNN_NET_DUMPTOPBTXT),
+#endif
     JS_CFUNC_MAGIC_DEF("enableFusion", 1, js_net_method, DNN_NET_ENABLEFUSION),
     JS_CFUNC_MAGIC_DEF("enableWinograd", 1, js_net_method, DNN_NET_ENABLEWINOGRAD),
     JS_CFUNC_MAGIC_DEF("forward", 0, js_net_method, DNN_NET_FORWARD),
@@ -651,6 +657,7 @@ const JSCFunctionListEntry js_net_proto_funcs[] = {
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Net", JS_PROP_CONFIGURABLE),
 };
 
+#if JS_CV_SINCE(4, 8)
 static JSValue
 js_imageblob2params_wrap(JSContext* ctx, JSValueConst proto, JSImage2BlobParamsData* ib2p) {
   JSValue ret = JS_NewObjectProtoClass(ctx, proto, js_imageblob2params_class_id);
@@ -944,6 +951,7 @@ const JSCFunctionListEntry js_imageblob2params_proto_funcs[] = {
     JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Image2BlobParams", JS_PROP_CONFIGURABLE),
 };
+#endif
 
 static JSValue
 js_layer_wrap(JSContext* ctx, JSValueConst proto, JSLayerData const& layer) {
@@ -1352,7 +1360,11 @@ js_model_base_method(JSContext* ctx, ModelT& model, int argc, JSValueConst argv[
       case MODEL_SET_INPUT_SCALE: {
         cv::Scalar scale;
         js_scalar_read(ctx, argv[0], scale);
+#if JS_CV_SINCE(4, 8)
         model.setInputScale(scale);
+#else
+        model.setInputScale(scale[0]); // one factor for all channels before 4.8
+#endif
         break;
       }
 
@@ -1370,12 +1382,14 @@ js_model_base_method(JSContext* ctx, ModelT& model, int argc, JSValueConst argv[
         break;
       }
 
+#if JS_CV_SINCE(4, 10)
       case MODEL_SET_OUTPUT_NAMES: {
         std::vector<cv::String> names;
         js_value_to(ctx, argv[0], names);
         model.setOutputNames(names);
         break;
       }
+#endif
 
       case MODEL_SET_INPUT_PARAMS: {
         double scale = 1.0;
@@ -1423,12 +1437,14 @@ js_model_base_method(JSContext* ctx, ModelT& model, int argc, JSValueConst argv[
         break;
       }
 
+#if JS_CV_SINCE(4, 9)
       case MODEL_ENABLE_WINOGRAD: {
         bool useWinograd = true;
         js_value_to(ctx, argv[0], useWinograd);
         model.enableWinograd(useWinograd);
         break;
       }
+#endif
 
       default: return false;
     }
@@ -1440,14 +1456,25 @@ js_model_base_method(JSContext* ctx, ModelT& model, int argc, JSValueConst argv[
   return true;
 }
 
+#if JS_CV_SINCE(4, 10)
+#define JS_DNN_DEF_OUTPUT_NAMES(fn) JS_CFUNC_MAGIC_DEF("setOutputNames", 1, fn, MODEL_SET_OUTPUT_NAMES),
+#else
+#define JS_DNN_DEF_OUTPUT_NAMES(fn)
+#endif
+
+#if JS_CV_SINCE(4, 9)
+#define JS_DNN_DEF_WINOGRAD(fn) JS_CFUNC_MAGIC_DEF("enableWinograd", 1, fn, MODEL_ENABLE_WINOGRAD),
+#else
+#define JS_DNN_DEF_WINOGRAD(fn)
+#endif
+
 #define DNN_MODEL_BASE_PROTO_FUNCS(method_fn) \
   JS_CFUNC_MAGIC_DEF("setInputSize", 1, method_fn, MODEL_SET_INPUT_SIZE), JS_CFUNC_MAGIC_DEF("setInputMean", 1, method_fn, MODEL_SET_INPUT_MEAN), \
       JS_CFUNC_MAGIC_DEF("setInputScale", 1, method_fn, MODEL_SET_INPUT_SCALE), JS_CFUNC_MAGIC_DEF("setInputCrop", 1, method_fn, MODEL_SET_INPUT_CROP), \
-      JS_CFUNC_MAGIC_DEF("setInputSwapRB", 1, method_fn, MODEL_SET_INPUT_SWAP_RB), JS_CFUNC_MAGIC_DEF("setOutputNames", 1, method_fn, MODEL_SET_OUTPUT_NAMES), \
+      JS_CFUNC_MAGIC_DEF("setInputSwapRB", 1, method_fn, MODEL_SET_INPUT_SWAP_RB), JS_DNN_DEF_OUTPUT_NAMES(method_fn) JS_DNN_DEF_WINOGRAD(method_fn) \
       JS_CFUNC_MAGIC_DEF("setInputParams", 0, method_fn, MODEL_SET_INPUT_PARAMS), JS_CFUNC_MAGIC_DEF("predict", 2, method_fn, MODEL_PREDICT), \
       JS_CFUNC_MAGIC_DEF("setPreferableBackend", 1, method_fn, MODEL_SET_PREFERABLE_BACKEND), \
-      JS_CFUNC_MAGIC_DEF("setPreferableTarget", 1, method_fn, MODEL_SET_PREFERABLE_TARGET), \
-      JS_CFUNC_MAGIC_DEF("enableWinograd", 1, method_fn, MODEL_ENABLE_WINOGRAD)
+      JS_CFUNC_MAGIC_DEF("setPreferableTarget", 1, method_fn, MODEL_SET_PREFERABLE_TARGET)
 
 /* Mechanical skeleton (class id/proto/ctor/data accessors/finalizer) shared by
  * all eight Model-family classes - construction shape is identical:
@@ -2195,6 +2222,7 @@ js_dnn_func(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]
         break;
       }
 
+#if JS_CV_SINCE(4, 8)
       case DNN_BLOBFROMIMAGESWITHPARAMS: {
         JSInputArray images = js_cv_inputarray(ctx, argv[0]);
         JSOutputArray blob;
@@ -2246,6 +2274,7 @@ js_dnn_func(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]
 
         break;
       }
+#endif
 
       case DNN_ENABLEMODELDIAGNOSTICS: {
         bool isDiagnosticsMode = false;
@@ -2559,6 +2588,7 @@ js_dnn_func(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]
         break;
       }
 
+#if JS_CV_SINCE(4, 8)
       case DNN_READNETFROMTFLITE: {
         int argi = 0;
 
@@ -2594,6 +2624,7 @@ js_dnn_func(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]
 
         break;
       }
+#endif
 
 #ifndef HAVE_OPENCV_DNN_NEW_ENGINE
       case DNN_READNETFROMTORCH: {
@@ -2755,7 +2786,9 @@ const JSCFunctionListEntry js_dnn_flat_funcs[] = {
     JS_CFUNC_MAGIC_DEF("readNet", 1, js_dnn_func, DNN_READNET),
     JS_CFUNC_MAGIC_DEF("readNetFromONNX", 1, js_dnn_func, DNN_READNETFROMONNX),
     JS_CFUNC_MAGIC_DEF("readNetFromTensorflow", 1, js_dnn_func, DNN_READNETFROMTENSORFLOW),
+#if JS_CV_SINCE(4, 8)
     JS_CFUNC_MAGIC_DEF("readNetFromTFLite", 1, js_dnn_func, DNN_READNETFROMTFLITE),
+#endif
 };
 
 // Functions that are qjs-opencv extensions - stay in dnn namespace
@@ -2781,6 +2814,7 @@ const JSCFunctionListEntry js_dnn_dnn_funcs[] = {
     JS_PROP_INT32_DEF("DNN_TARGET_CUDA_FP16", cv::dnn::DNN_TARGET_CUDA_FP16, JS_PROP_ENUMERABLE),
     JS_PROP_INT32_DEF("DNN_TARGET_HDDL", cv::dnn::DNN_TARGET_HDDL, JS_PROP_ENUMERABLE),
     JS_PROP_INT32_DEF("DNN_TARGET_NPU", cv::dnn::DNN_TARGET_NPU, JS_PROP_ENUMERABLE),
+#if JS_CV_SINCE(4, 8)
     JS_PROP_INT32_DEF("DNN_TARGET_CPU_FP16", cv::dnn::DNN_TARGET_CPU_FP16, JS_PROP_ENUMERABLE),
     JS_PROP_INT32_DEF("DNN_LAYOUT_UNKNOWN", qjs_dnn_compat::DNN_LAYOUT_UNKNOWN, JS_PROP_ENUMERABLE),
     JS_PROP_INT32_DEF("DNN_LAYOUT_ND", qjs_dnn_compat::DNN_LAYOUT_ND, JS_PROP_ENUMERABLE),
@@ -2789,9 +2823,12 @@ const JSCFunctionListEntry js_dnn_dnn_funcs[] = {
     JS_PROP_INT32_DEF("DNN_LAYOUT_NHWC", qjs_dnn_compat::DNN_LAYOUT_NHWC, JS_PROP_ENUMERABLE),
     JS_PROP_INT32_DEF("DNN_LAYOUT_NDHWC", qjs_dnn_compat::DNN_LAYOUT_NDHWC, JS_PROP_ENUMERABLE),
     JS_PROP_INT32_DEF("DNN_LAYOUT_PLANAR", qjs_dnn_compat::DNN_LAYOUT_PLANAR, JS_PROP_ENUMERABLE),
+#endif
+#if JS_CV_SINCE(4, 8)
     JS_PROP_INT32_DEF("DNN_PMODE_NULL", cv::dnn::DNN_PMODE_NULL, JS_PROP_ENUMERABLE),
     JS_PROP_INT32_DEF("DNN_PMODE_CROP_CENTER", cv::dnn::DNN_PMODE_CROP_CENTER, JS_PROP_ENUMERABLE),
     JS_PROP_INT32_DEF("DNN_PMODE_LETTERBOX", cv::dnn::DNN_PMODE_LETTERBOX, JS_PROP_ENUMERABLE),
+#endif
 #ifdef HAVE_OPENCV_DNN_ENGINE_CLASSIC
     JS_PROP_INT32_DEF("ENGINE_CLASSIC", cv::dnn::ENGINE_CLASSIC, JS_PROP_ENUMERABLE),
 #endif
@@ -2809,8 +2846,12 @@ const JSCFunctionListEntry js_dnn_dnn_funcs[] = {
 #endif
 
     JS_CFUNC_MAGIC_DEF("blobFromImages", 1, js_dnn_func, DNN_BLOBFROMIMAGES),
+#if JS_CV_SINCE(4, 8)
     JS_CFUNC_MAGIC_DEF("blobFromImagesWithParams", 1, js_dnn_func, DNN_BLOBFROMIMAGESWITHPARAMS),
+#endif
+#if JS_CV_SINCE(4, 8)
     JS_CFUNC_MAGIC_DEF("blobFromImageWithParams", 1, js_dnn_func, DNN_BLOBFROMIMAGEWITHPARAMS),
+#endif
     JS_CFUNC_MAGIC_DEF("enableModelDiagnostics", 1, js_dnn_func, DNN_ENABLEMODELDIAGNOSTICS),
     /*JS_CFUNC_MAGIC_DEF("getAvailableBackends", 0, js_dnn_func, DNN_GETAVAILABLEBACKENDS),
       JS_CFUNC_MAGIC_DEF("getAvailableTargets", 0, js_dnn_func, DNN_GETAVAILABLETARGETS),
@@ -2856,6 +2897,7 @@ js_dnn_init(JSContext* ctx, JSModuleDef* m) {
   /* set proto.constructor and ctor.prototype */
   JS_SetConstructor(ctx, net_class, net_proto);
 
+#if JS_CV_SINCE(4, 8)
   /* create the Image2BlobParams class */
   JS_NewClassID(&js_imageblob2params_class_id);
   JS_NewClass(JS_GetRuntime(ctx), js_imageblob2params_class_id, &js_imageblob2params_class);
@@ -2867,6 +2909,7 @@ js_dnn_init(JSContext* ctx, JSModuleDef* m) {
   imageblob2params_class = JS_NewCFunction2(ctx, js_imageblob2params_constructor, "Image2BlobParams", 0, JS_CFUNC_constructor, 0);
   /* set proto.constructor and ctor.prototype */
   JS_SetConstructor(ctx, imageblob2params_class, imageblob2params_proto);
+#endif
 
   /* create the Layer class */
   JS_NewClassID(&js_layer_class_id);
@@ -2881,7 +2924,9 @@ js_dnn_init(JSContext* ctx, JSModuleDef* m) {
   JS_SetConstructor(ctx, layer_class, layer_proto);
 
   JS_SetPropertyStr(ctx, dnn_object, "Net", net_class);
+#if JS_CV_SINCE(4, 8)
   JS_SetPropertyStr(ctx, dnn_object, "Image2BlobParams", imageblob2params_class);
+#endif
   JS_SetPropertyStr(ctx, dnn_object, "Layer", layer_class);
 
 #ifdef HAVE_OPENCV_DNN_TOKENIZER

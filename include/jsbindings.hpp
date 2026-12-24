@@ -16,6 +16,9 @@
 #include <cstdlib>
 #include <type_traits>
 
+/* true when building against OpenCV major.minor or newer */
+#define JS_CV_SINCE(major, minor) (CV_VERSION_MAJOR * 100 + CV_VERSION_MINOR >= (major) * 100 + (minor))
+
 namespace cv {
 class CLAHE;
 }

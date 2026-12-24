@@ -1695,7 +1695,14 @@ js_ximgproc_func(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst a
         if(argc > 6)
           JS_ToFloat64(ctx, &scale, argv[6]);
 
+#if JS_CV_SINCE(4, 10)
         cv::ximgproc::guidedFilter(guide, gsrc, gdst, radius, eps, dDepth, scale);
+#else
+        if(scale != 1.0)
+          return JS_ThrowRangeError(ctx, "guidedFilter: scale needs OpenCV 4.10 or newer");
+
+        cv::ximgproc::guidedFilter(guide, gsrc, gdst, radius, eps, dDepth);
+#endif
         break;
       }
 

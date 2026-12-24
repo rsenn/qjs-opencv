@@ -7,8 +7,6 @@
 #include "js_vector.hpp"
 #include <quickjs.h>
 
-// 4.x releases that added what is guarded below
-#define JS_CV_SINCE(major, minor) (CV_VERSION_MAJOR * 100 + CV_VERSION_MINOR >= (major) * 100 + (minor))
 
 #include <new>
 #include <vector>
