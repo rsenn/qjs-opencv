@@ -7,6 +7,9 @@
 #include "js_vector.hpp"
 #include <quickjs.h>
 
+// 4.x releases that added what is guarded below
+#define JS_CV_SINCE(major, minor) (CV_VERSION_MAJOR * 100 + CV_VERSION_MINOR >= (major) * 100 + (minor))
+
 #include <new>
 #include <vector>
 
@@ -494,6 +497,18 @@ js_dictionary_ctor(JSContext* ctx, JSValueConst new_target, int argc, JSValueCon
 }
 
 static JSValue
+js_aruco_bits(JSContext* ctx, const cv::Mat& byteList, int markerSize, int rot) {
+#if JS_CV_SINCE(4, 13)
+  return js_mat_wrap(ctx, cv::aruco::Dictionary::getBitsFromByteList(byteList, markerSize, rot));
+#else
+  if(rot)
+    return JS_ThrowRangeError(ctx, "rotationId needs OpenCV 4.13 or newer");
+
+  return js_mat_wrap(ctx, cv::aruco::Dictionary::getBitsFromByteList(byteList, markerSize));
+#endif
+}
+
+static JSValue
 js_dictionary_method(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[], int magic) {
   cv::aruco::Dictionary* d = nullptr;
 
@@ -542,7 +557,7 @@ js_dictionary_method(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
           return JS_ThrowRangeError(ctx, "marker id %d out of range", id);
 
         /* Dictionary::getMarkerBits() does not exist in OpenCV 4.13 */
-        return js_mat_wrap(ctx, cv::aruco::Dictionary::getBitsFromByteList(d->bytesList.row(id), d->markerSize, rot));
+        return js_aruco_bits(ctx, d->bytesList.row(id), d->markerSize, rot);
       }
 
       case DICT_GET_BYTE_LIST_FROM_BITS: {
@@ -565,7 +580,7 @@ js_dictionary_method(JSContext* ctx, JSValueConst this_val, int argc, JSValueCon
         if(argc > 2)
           JS_ToInt32(ctx, &rot, argv[2]);
 
-        return js_mat_wrap(ctx, cv::aruco::Dictionary::getBitsFromByteList(*list, size, rot));
+        return js_aruco_bits(ctx, *list, size, rot);
       }
     }
   } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
@@ -714,6 +729,12 @@ js_aruco_field_write(JSContext* ctx, void* base, const JSArucoField& f, JSValueC
 #define DP_FIELDS_V5
 #endif
 
+#if JS_CV_SINCE(4, 9)
+#define DP_FIELDS_49 DP_FIELD(relativeCornerRefinmentWinSize, 'f')
+#else
+#define DP_FIELDS_49
+#endif
+
 #define DP_FIELDS \
   DP_FIELD(adaptiveThreshWinSizeMin, 'i') \
   DP_FIELD(adaptiveThreshWinSizeMax, 'i') \
@@ -727,7 +748,7 @@ js_aruco_field_write(JSContext* ctx, void* base, const JSArucoField& f, JSValueC
   DP_FIELD(minMarkerDistanceRate, 'd') \
   DP_FIELD(cornerRefinementMethod, 'i') \
   DP_FIELD(cornerRefinementWinSize, 'i') \
-  DP_FIELD(relativeCornerRefinmentWinSize, 'f') \
+  DP_FIELDS_49 \
   DP_FIELD(cornerRefinementMaxIterations, 'i') \
   DP_FIELD(cornerRefinementMinAccuracy, 'd') \
   DP_FIELD(markerBorderBits, 'i') \
@@ -758,7 +779,11 @@ static const JSArucoField js_rp_fields[] = {
 
 #define CP_FIELD(n, t) {#n, offsetof(cv::aruco::CharucoParameters, n), t},
 static const JSArucoField js_cp_fields[] = {
-    CP_FIELD(minMarkers, 'i') CP_FIELD(tryRefineMarkers, 'b') CP_FIELD(checkMarkers, 'b')};
+    CP_FIELD(minMarkers, 'i') CP_FIELD(tryRefineMarkers, 'b')
+#if JS_CV_SINCE(4, 12)
+        CP_FIELD(checkMarkers, 'b')
+#endif
+};
 
 #pragma GCC diagnostic pop
 
@@ -1203,8 +1228,10 @@ js_charucoboard_method(JSContext* ctx, JSValueConst this_val, int argc, JSValueC
       }
 
       case CB_CHECK_COLLINEAR: return JS_NewBool(ctx, b->checkCharucoCornersCollinear(js_aruco_read_ids(ctx, argv[0])));
+#if JS_CV_SINCE(4, 8)
       case CB_GET_LEGACY_PATTERN: return JS_NewBool(ctx, b->getLegacyPattern());
       case CB_SET_LEGACY_PATTERN: b->setLegacyPattern(JS_ToBool(ctx, argv[0])); break;
+#endif
     }
   } catch(const cv::Exception& e) { return js_cv_throw(ctx, e); }
 
@@ -1237,8 +1264,10 @@ static const JSCFunctionListEntry js_charucoboard_proto_funcs[] = {
     JS_CFUNC_MAGIC_DEF("getNearestMarkerIdx", 0, js_charucoboard_method, CB_GET_NEAREST_MARKER_IDX),
     JS_CFUNC_MAGIC_DEF("getNearestMarkerCorners", 0, js_charucoboard_method, CB_GET_NEAREST_MARKER_CORNERS),
     JS_CFUNC_MAGIC_DEF("checkCharucoCornersCollinear", 1, js_charucoboard_method, CB_CHECK_COLLINEAR),
+#if JS_CV_SINCE(4, 8)
     JS_CFUNC_MAGIC_DEF("getLegacyPattern", 0, js_charucoboard_method, CB_GET_LEGACY_PATTERN),
     JS_CFUNC_MAGIC_DEF("setLegacyPattern", 1, js_charucoboard_method, CB_SET_LEGACY_PATTERN),
+#endif
     JS_DELETE_DEF,
     JS_PROP_STRING_DEF("[Symbol.toStringTag]", "CharucoBoard", JS_PROP_CONFIGURABLE),
 };

@@ -517,3 +517,11 @@ similar-looking symptom without checking how its mask was built first.]
 - quickjs-module-cmake-not-canonical: cmake/Functions, Checks, Compat and UseMultiArch.cmake are still this
   project's variants; the quickjs-native-bindings skill has no canonical copy to sync them from (`cmake-sync.sh
   status`). QuickJSModule.cmake is canonical since 2026-12-24.
+
+- opencv-4.7-build-broken: with -DUSE_BARCODE=OFF, OpenCV 4.7.0 still does not
+  compile: js_dnn.cpp uses Image2BlobParams and Model::setOutputNames, which 4.7
+  lacks. 5.0 and 4.13 build and pass the unit tests.
+
+- opencv-4.11-module-does-not-load: the build against /opt/opencv-4.11.0-x86_64
+  compiles, but qjsm cannot load the resulting opencv.so. Not investigated.
+
