@@ -316,5 +316,21 @@ ok('calibrateCamera with JS arrays of Mat', () => {
   assert(rv.length == 6 && tv.length == 6, 'rvecs/tvecs');
 });
 
+ok('calibrateCamera with MatVector', () => {
+  const objs = new cv.MatVector(), imgs = new cv.MatVector(), rv = new cv.MatVector(), tv = new cv.MatVector();
+  for(let v = 0; v < 6; v++) {
+    const r = cv.matFromArray(3, 1, cv.CV_64F, [(v - 3) * 0.08, (3 - v) * 0.05, 0.02 * v]), t = cv.matFromArray(3, 1, cv.CV_64F, [0, 0, 0.5 + 0.05 * v]);
+    const img = new cv.Mat(), img32 = new cv.Mat();
+    cv.projectPoints(objMat, r, t, KP, new cv.Mat(), img);
+    img.convertTo(img32, cv.CV_32FC2);
+    objs.push_back(cv.matFromArray(54, 1, cv.CV_32FC3, Array.from(objMat.data64F)));
+    imgs.push_back(img32);
+  }
+  const e = cv.calibrateCamera(objs, imgs, [W, H], new cv.Mat(), new cv.Mat(), rv, tv, 0);
+
+  assert(e < 1, 'rms ' + e);
+  assert(rv.size() == 6 && tv.size() == 6, 'rvecs/tvecs ' + rv.size());
+});
+
 console.log(failed ? failed + ' FAILED' : 'all passed');
 if(failed) throw new Error('fisheye tests failed');

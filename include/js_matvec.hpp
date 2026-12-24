@@ -3,6 +3,7 @@
 
 #include "include/js_inputoutputarray.hpp"
 #include "js_mat.hpp"
+#include "js_vector.hpp"
 
 #include <opencv2/core.hpp>
 
@@ -10,18 +11,17 @@
 
 /**
  * @brief A cv::InputArrayOfArrays / OutputArrayOfArrays argument backed by a
- * JS array of Mat (what opencv.js calls a MatVector, see BUGS
- * no-opencvjs-matvector). calib3d takes lists of per-view point Mats
+ * MatVector or a JS array of Mat. calib3d takes lists of per-view point Mats
  * (objectPoints, imagePoints) and returns lists (rvecs, tvecs); the plain
  * js_cv_inputarray()/js_cv_outputarray() resolvers cannot express those.
  *
  * Elements that are not a Mat are read as point lists ([x, y(, z)] arrays or
  * {x, y(, z)} objects) into an Nx1 CV_32FC2/3 Mat. A value that is no JS
- * array falls back to the plain resolvers (a single Mat, a typed array).
+ * array and no MatVector falls back to the plain resolvers (a single Mat, a typed array).
  * With rows=true an Nx1 element is reshaped (no copy) to 1xN: OpenCV 5's
  * calibration functions only take per-view point lists as one row (4.x took
  * either), and a Mat from projectPoints()/findChessboardCorners() is Nx1.
- * The vector is written back into the JS array (cleared first) when the
+ * The vector is written back into the container (cleared first) when the
  * object goes out of scope, so a cv::Exception still leaves the array in a
  * consistent state.
  */
@@ -32,15 +32,25 @@ public:
   bool is_array;
   bool writeback;
   bool rows;
+  std::vector<cv::Mat>* matvector;
   std::vector<cv::Mat> vec;
 
   JSMatVec(JSContext* c, JSValueConst v, bool out = false, bool row = false)
-      : ctx(c), value(JS_DupValue(c, v)), is_array(JS_IsArray(c, v)), writeback(out), rows(row) {
-    if(is_array)
+      : ctx(c), value(JS_DupValue(c, v)), is_array(JS_IsArray(c, v)), writeback(out), rows(row), matvector(nullptr) {
+    if(JSVector<cv::Mat>* mv = JSVector<cv::Mat>::fromJS(v)) {
+      matvector = mv->vec;
+
+      for(const cv::Mat& m : *matvector)
+        add(m);
+    } else if(is_array) {
       read(); /* also for outputs: the caller may pass initial contents */
+    }
   }
 
   ~JSMatVec() {
+    if(matvector && writeback)
+      *matvector = vec;
+
     if(is_array && writeback) {
       JS_SetPropertyStr(ctx, value, "length", JS_NewInt32(ctx, 0));
 
@@ -56,17 +66,17 @@ public:
 
   cv::_InputArray
   in() {
-    return is_array ? cv::_InputArray(vec) : js_cv_inputarray(ctx, value);
+    return is_array || matvector ? cv::_InputArray(vec) : js_cv_inputarray(ctx, value);
   }
 
   cv::_OutputArray
   out() {
-    return is_array ? cv::_OutputArray(vec) : js_cv_outputarray(ctx, value);
+    return is_array || matvector ? cv::_OutputArray(vec) : js_cv_outputarray(ctx, value);
   }
 
   cv::_InputOutputArray
   inout() {
-    return is_array ? cv::_InputOutputArray(vec) : js_cv_inputoutputarray(ctx, value);
+    return is_array || matvector ? cv::_InputOutputArray(vec) : js_cv_inputoutputarray(ctx, value);
   }
 
 private:
@@ -127,6 +137,14 @@ private:
   }
 
   void
+  add(cv::Mat mat) {
+    if(rows && mat.dims == 2 && mat.cols == 1 && mat.rows > 1 && mat.isContinuous())
+      mat = mat.reshape(mat.channels(), 1);
+
+    vec.push_back(mat);
+  }
+
+  void
   read() {
     int64_t len = 0;
     JSValue lv = JS_GetPropertyStr(ctx, value, "length");
@@ -138,12 +156,7 @@ private:
       JSValue el = JS_GetPropertyUint32(ctx, value, i);
       cv::Mat* m = js_mat_data_nothrow(el);
 
-      cv::Mat mat = m ? *m : points(ctx, el);
-
-      if(rows && mat.dims == 2 && mat.cols == 1 && mat.rows > 1 && mat.isContinuous())
-        mat = mat.reshape(mat.channels(), 1);
-
-      vec.push_back(mat);
+      add(m ? *m : points(ctx, el));
       JS_FreeValue(ctx, el);
     }
   }

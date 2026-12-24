@@ -78,6 +78,17 @@ ok('ArucoDetector.detectMarkers round trip', () => {
 
   det.detectMarkers(img, c2, i2);
   assert(c2.length == 1 && idsOf(i2)[0] == 23, 'out parameters');
+
+  /* opencv.js passes a MatVector */
+  const mv = new cv.MatVector();
+
+  det.detectMarkers(img, mv, i2);
+  assert(mv.size() == 1 && mv.get(0).rows * mv.get(0).cols == 4, 'MatVector out');
+
+  const color = new cv.Mat();
+
+  cv.cvtColor(img, color, cv.COLOR_GRAY2BGR);
+  cv.aruco.drawDetectedMarkers(color, mv, i2);
 });
 
 ok('drawDetectedMarkers draws on the image', () => {

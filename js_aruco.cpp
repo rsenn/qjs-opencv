@@ -4,6 +4,7 @@
 #include "js_umat.hpp"
 #include "include/jsbindings.hpp"
 #include "include/js_inputoutputarray.hpp"
+#include "js_vector.hpp"
 #include <quickjs.h>
 
 #include <new>
@@ -86,6 +87,11 @@ js_aruco_read_mats(JSContext* ctx, JSValueConst value, std::vector<cv::Mat>& out
 
   out.clear();
 
+  if(JSVector<cv::Mat>* mv = JSVector<cv::Mat>::fromJS(value)) {
+    out = *mv->vec;
+    return true;
+  }
+
   if(!JS_IsObject(value))
     return false;
 
@@ -138,9 +144,14 @@ js_aruco_is_given(int argc, JSValueConst argv[], int idx) {
   return argc > idx && !JS_IsUndefined(argv[idx]) && !JS_IsNull(argv[idx]);
 }
 
-/* write a vector<Mat> into a JS array (cleared first) */
+/* write a vector<Mat> into a MatVector or a JS array (cleared first) */
 static void
 js_aruco_write_mats(JSContext* ctx, JSValueConst array, const std::vector<cv::Mat>& mats) {
+  if(JSVector<cv::Mat>* mv = JSVector<cv::Mat>::fromJS(array)) {
+    *mv->vec = mats;
+    return;
+  }
+
   JSValue len = JS_NewInt32(ctx, 0);
 
   JS_SetPropertyStr(ctx, array, "length", len);

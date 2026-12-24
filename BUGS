@@ -917,11 +917,6 @@ similar-looking symptom without checking how its mask was built first.]
   Worked around in cmake/libcamera.cmake (adds <prefix>/include); the real fix is <libcamera/stream.h> in
   the LCCV submodule. Found 2026-11-20 building against BUILD_LIBCAMERA=ON.
 
-- aruco-calib3d-lists-are-js-arrays-not-matvector (js_aruco.cpp, js_calib3d.cpp, js_fisheye.cpp): per-view and per-marker
-  lists (aruco corners/rejected, calibrateCamera objectPoints/imagePoints/rvecs/tvecs, ...) are plain JS arrays of Mat
-  (include/js_matvec.hpp), not opencv.js MatVector objects, until phase 2 (see no-opencvjs-matvector). Code written for
-  opencv.js that calls corners.get(i) or corners.size() does not work yet.
-
 - quickjs-module-cmake-not-canonical: cmake/QuickJSModule.cmake and cmake/JSBindings.cmake (`make_shared_module`,
   `make_static_module`, `make_js_bindings`) are still project-private; the canonical QuickJSModule.cmake
   (`quickjs_module_options`, `make_module`, `BUILD_SHARED`/`BUILD_STATIC`, `quickjs-<name>.module.cmake`) is not
