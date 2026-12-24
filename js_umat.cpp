@@ -27,10 +27,8 @@ enum {
   PROP_CHANNELS,
   PROP_TYPE,
   PROP_DEPTH,
-  PROP_EMPTY,
   PROP_TOTAL,
   PROP_SIZE,
-  PROP_CONTINUOUS,
   PROP_SUBMATRIX,
   PROP_STEP,
   PROP_ELEMSIZE,
@@ -50,6 +48,8 @@ enum {
   METHOD_RESET,
   METHOD_STEP1,
   METHOD_LOCATE_ROI,
+  METHOD_EMPTY,
+  METHOD_CONTINUOUS,
   METHOD_ZERO,
   METHOD_ONE,
   METHOD_ZEROS,
@@ -269,6 +269,16 @@ js_umat_funcs(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv
   }
 
   switch(magic) {
+    case METHOD_EMPTY: {
+      ret = JS_NewBool(ctx, um->empty());
+      break;
+    }
+
+    case METHOD_CONTINUOUS: {
+      ret = JS_NewBool(ctx, um->isContinuous());
+      break;
+    }
+
     case METHOD_COL: {
       ret = js_umat_wrap(ctx, um->col(i));
       break;
@@ -674,10 +684,8 @@ js_umat_get_props(JSContext* ctx, JSValueConst this_val, int magic) {
     case PROP_CHANNELS: return JS_NewUint32(ctx, um->channels());
     case PROP_TYPE: return JS_NewUint32(ctx, um->type());
     case PROP_DEPTH: return JS_NewUint32(ctx, um->depth());
-    case PROP_EMPTY: return JS_NewBool(ctx, um->empty());
     case PROP_TOTAL: return JS_NewFloat64(ctx, um->total());
     case PROP_SIZE: return js_size_new(ctx, um->cols, um->rows);
-    case PROP_CONTINUOUS: return JS_NewBool(ctx, um->isContinuous());
     case PROP_SUBMATRIX: return JS_NewBool(ctx, um->isSubmatrix());
     case PROP_STEP: return JS_NewUint32(ctx, um->step);
     case PROP_ELEMSIZE: return JS_NewUint32(ctx, um->elemSize());
@@ -1023,16 +1031,16 @@ const JSCFunctionListEntry js_umat_proto_funcs[] = {JS_CGETSET_MAGIC_DEF("cols",
                                                     JS_CGETSET_MAGIC_DEF("channels", js_umat_get_props, NULL, PROP_CHANNELS),
                                                     JS_CGETSET_MAGIC_DEF("type", js_umat_get_props, NULL, PROP_TYPE),
                                                     JS_CGETSET_MAGIC_DEF("depth", js_umat_get_props, NULL, PROP_DEPTH),
-                                                    JS_CGETSET_MAGIC_DEF("empty", js_umat_get_props, NULL, PROP_EMPTY),
                                                     JS_CGETSET_MAGIC_DEF("total", js_umat_get_props, NULL, PROP_TOTAL),
                                                     JS_CGETSET_MAGIC_DEF("size", js_umat_get_props, NULL, PROP_SIZE),
-                                                    JS_CGETSET_MAGIC_DEF("continuous", js_umat_get_props, NULL, PROP_CONTINUOUS),
                                                     JS_CGETSET_MAGIC_DEF("submatrix", js_umat_get_props, NULL, PROP_SUBMATRIX),
                                                     JS_CGETSET_MAGIC_DEF("step", js_umat_get_props, NULL, PROP_STEP),
                                                     JS_CGETSET_MAGIC_DEF("elemSize", js_umat_get_props, NULL, PROP_ELEMSIZE),
                                                     JS_CGETSET_MAGIC_DEF("elemSize1", js_umat_get_props, NULL, PROP_ELEMSIZE1),
                                                     JS_CGETSET_DEF("buffer", js_umat_buffer, NULL),
                                                     JS_CGETSET_DEF("array", js_umat_array, NULL),
+                                                    JS_CFUNC_MAGIC_DEF("empty", 0, js_umat_funcs, METHOD_EMPTY),
+                                                    JS_CFUNC_MAGIC_DEF("isContinuous", 0, js_umat_funcs, METHOD_CONTINUOUS),
                                                     JS_CFUNC_MAGIC_DEF("col", 1, js_umat_funcs, METHOD_COL),
                                                     JS_CFUNC_MAGIC_DEF("row", 1, js_umat_funcs, METHOD_ROW),
                                                     JS_CFUNC_MAGIC_DEF("colRange", 2, js_umat_funcs, METHOD_COL_RANGE),

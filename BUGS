@@ -893,16 +893,6 @@
       w.postMessage('ping');
     }
 
-- umat-empty-continuous-not-methods: `js_umat.cpp`'s `.empty`/`.continuous`
-  are getters (`JS_CGETSET_MAGIC_DEF`, PROP_EMPTY/PROP_CONTINUOUS at
-  js_umat.cpp:1026,1029), the exact same discrepancy vs. opencv.js
-  (`mat.empty()`/`mat.isContinuous()` are methods there) that js_mat.cpp's
-  Mat class had before this session's fix. Not fixed here - only Mat was
-  in scope for this pass - but should get the identical treatment
-  (JS_CFUNC_MAGIC_DEF methods named `empty`/`isContinuous`) plus a sweep
-  of every JS caller in this repo currently reading `.empty`/`.continuous`
-  on a UMat instance as a bare property.
-
 [RETRACTED 2026-09-07: not a real bug. The mask used in the original repro
 was built via `cv.drawContours(mask, [contour], -1, ...)` with a plain JS
 array - i.e. it hit the drawcontours-silently-noops-on-plain-array bug
